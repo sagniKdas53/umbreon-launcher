@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.voxel.simplesearchlauncher.view.BlackRoundedFrameLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    app:vxl_radius="@dimen/card_corner_radius">
+    <com.voxel.simplesearchlauncher.view.SlideLayout
+        android:id="@+id/slides"
+        android:background="#fff"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"/>
+</com.voxel.simplesearchlauncher.view.BlackRoundedFrameLayout>

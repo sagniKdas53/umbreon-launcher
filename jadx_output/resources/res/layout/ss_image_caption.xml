@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/content"
+    android:paddingLeft="@dimen/ss_margin_side"
+    android:paddingTop="@dimen/ss_margin_side"
+    android:paddingRight="@dimen/ss_margin_side"
+    android:paddingBottom="@dimen/ss_margin_side"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:foreground="?android:attr/selectableItemBackground"
+    style="@style/SSTileStyle">
+    <include
+        android:id="@+id/header"
+        layout="@layout/tile_article_header"/>
+    <TextView
+        android:textSize="14sp"
+        android:textColor="?attr/tileTitleTextColor"
+        android:id="@+id/text"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        app:layout_constraintTop_toBottomOf="@+id/header"
+        style="@style/SSTextStyleRegular"/>
+</androidx.constraintlayout.widget.ConstraintLayout>

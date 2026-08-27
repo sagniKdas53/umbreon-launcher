@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    style="@style/SettingsListItemStyle">
+    <LinearLayout
+        android:orientation="horizontal"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minHeight="@dimen/search_list_item_height"
+        android:splitMotionEvents="false"
+        android:paddingStart="@dimen/settings_list_item_row_padding_left"
+        android:paddingEnd="10dp">
+        <TextView
+            android:textAppearance="@style/SettingsItemTextAppearance"
+            android:layout_gravity="center_vertical"
+            android:id="@+id/label"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"/>
+        <org.adw.library.widgets.discreteseekbar.DiscreteSeekBar
+            android:layout_gravity="center_vertical"
+            android:id="@+id/seek_bar"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="3"
+            android:paddingStart="5dp"/>
+    </LinearLayout>
+    <include layout="@layout/settings_activity_list_item_divider"/>
+</FrameLayout>
