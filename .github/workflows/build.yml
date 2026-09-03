@@ -1,0 +1,70 @@
+name: Build
+
+on:
+  push:
+    branches: [main, "claude/**"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Assemble and verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Unit tests
+        run: ./gradlew testDebugUnitTest --stacktrace
+
+      - name: Lint
+        run: ./gradlew lintRelease --stacktrace
+
+      - name: Assemble debug
+        run: ./gradlew assembleDebug --stacktrace
+
+      - name: Assemble release
+        run: ./gradlew assembleRelease --stacktrace
+        env:
+          UMBREON_STORE_FILE: ${{ secrets.UMBREON_STORE_FILE }}
+          UMBREON_STORE_PASSWORD: ${{ secrets.UMBREON_STORE_PASSWORD }}
+          UMBREON_KEY_ALIAS: ${{ secrets.UMBREON_KEY_ALIAS }}
+          UMBREON_KEY_PASSWORD: ${{ secrets.UMBREON_KEY_PASSWORD }}
+
+      - name: Verify the app cannot reach the network
+        run: ./gradlew verifyNoNetworkPermission --stacktrace
+
+      - name: Upload APKs
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: umbreon-apks
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            app/build/outputs/apk/release/*.apk
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Upload reports on failure
+        uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: build-reports
+          path: |
+            app/build/reports/
+            app/build/outputs/logs/
+          retention-days: 7
