@@ -50,8 +50,17 @@ looking at the launcher, it is not doing anything.
 
 ## Requirements
 
-- Android 8.0 (API 26) or newer, including Android 15/16.
-- Targets API 35, edge-to-edge, predictive back, and adaptive/themed icons.
+- Android 8.0 (API 26) or newer, including Android 15 and 16.
+- Targets API 35, with edge-to-edge, predictive back, adaptive and themed icons, and
+  per-profile app loading all handled explicitly rather than left to compatibility modes.
+
+### Toolchain
+
+Pinned to Android Gradle Plugin 8.7.3, Kotlin 2.0.21, Gradle 8.11.1 and `compileSdk` 35 — the
+combination this repository is built and verified against in CI. To move to a newer platform,
+raise `agp`, `kotlin` and `composeBom` in `gradle/libs.versions.toml` together with `compileSdk`
+and `targetSdk` in `app/build.gradle.kts`; AGP 9 also renames the `kotlinOptions` block to
+`compilerOptions`.
 
 ## Building
 
