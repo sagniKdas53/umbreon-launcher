@@ -114,8 +114,9 @@ class AppRepository(
         }
 
         val collator = Collator.getInstance().apply { strength = Collator.SECONDARY }
+        val byLabel = Comparator<AppEntry> { first, second -> collator.compare(first.label, second.label) }
         entries.sortWith(
-            compareBy<AppEntry>(collator) { it.label }
+            byLabel
                 .thenBy { it.key.packageName }
                 .thenBy { it.key.userSerial }
         )

@@ -92,7 +92,7 @@ private fun HostedWidget(
     ) {
         AndroidView(
             factory = { context ->
-                controller.host.createView(context.applicationContext, widget.id, info)
+                controller.host.createView(context, widget.id, info)
             },
             modifier = Modifier.fillMaxWidth().height(widget.heightDp.dp),
             update = { view ->

@@ -134,9 +134,9 @@ class SettingsRepository(context: Context) {
     private fun read(): UmbreonSettings {
         val defaults = UmbreonSettings()
         return UmbreonSettings(
-            themeMode = prefs.enum(KEY_THEME, defaults.themeMode),
+            themeMode = prefs.readEnum(KEY_THEME, defaults.themeMode),
             dynamicColor = prefs.getBoolean(KEY_DYNAMIC_COLOR, defaults.dynamicColor),
-            iconShape = prefs.enum(KEY_ICON_SHAPE, defaults.iconShape),
+            iconShape = prefs.readEnum(KEY_ICON_SHAPE, defaults.iconShape),
             themedIcons = prefs.getBoolean(KEY_THEMED_ICONS, defaults.themedIcons),
             iconSizeDp = prefs.getInt(KEY_ICON_SIZE, defaults.iconSizeDp).coerceIn(36, 76),
             drawerColumns = prefs.getInt(KEY_DRAWER_COLUMNS, defaults.drawerColumns).coerceIn(3, 6),
@@ -148,7 +148,7 @@ class SettingsRepository(context: Context) {
             showDockLabels = prefs.getBoolean(KEY_DOCK_LABELS, defaults.showDockLabels),
             showClock = prefs.getBoolean(KEY_SHOW_CLOCK, defaults.showClock),
             showDate = prefs.getBoolean(KEY_SHOW_DATE, defaults.showDate),
-            clockFormat = prefs.enum(KEY_CLOCK_FORMAT, defaults.clockFormat),
+            clockFormat = prefs.readEnum(KEY_CLOCK_FORMAT, defaults.clockFormat),
             favorites = prefs.getString(KEY_FAVORITES, null).orEmpty()
                 .split('\n').filter { it.isNotBlank() },
             hidden = prefs.getStringSet(KEY_HIDDEN, emptySet())?.toSet().orEmpty(),
@@ -206,9 +206,9 @@ class SettingsRepository(context: Context) {
         val json = JSONObject(text)
         update { settings ->
             settings.copy(
-                themeMode = json.enum("theme", settings.themeMode),
+                themeMode = json.readEnum("theme", settings.themeMode),
                 dynamicColor = json.optBoolean("dynamicColor", settings.dynamicColor),
-                iconShape = json.enum("iconShape", settings.iconShape),
+                iconShape = json.readEnum("iconShape", settings.iconShape),
                 themedIcons = json.optBoolean("themedIcons", settings.themedIcons),
                 iconSizeDp = json.optInt("iconSizeDp", settings.iconSizeDp).coerceIn(36, 76),
                 drawerColumns = json.optInt("drawerColumns", settings.drawerColumns).coerceIn(3, 6),
@@ -220,7 +220,7 @@ class SettingsRepository(context: Context) {
                 showDockLabels = json.optBoolean("showDockLabels", settings.showDockLabels),
                 showClock = json.optBoolean("showClock", settings.showClock),
                 showDate = json.optBoolean("showDate", settings.showDate),
-                clockFormat = json.enum("clockFormat", settings.clockFormat),
+                clockFormat = json.readEnum("clockFormat", settings.clockFormat),
                 favorites = json.optJSONArray("favorites").toStringList().ifEmpty { settings.favorites },
                 hidden = json.optJSONArray("hidden").toStringList().toSet(),
             )
@@ -251,12 +251,12 @@ class SettingsRepository(context: Context) {
     }
 }
 
-private inline fun <reified E : Enum<E>> android.content.SharedPreferences.enum(key: String, fallback: E): E {
+private inline fun <reified E : Enum<E>> android.content.SharedPreferences.readEnum(key: String, fallback: E): E {
     val name = getString(key, null) ?: return fallback
     return runCatching { enumValueOf<E>(name) }.getOrDefault(fallback)
 }
 
-private inline fun <reified E : Enum<E>> JSONObject.enum(key: String, fallback: E): E {
+private inline fun <reified E : Enum<E>> JSONObject.readEnum(key: String, fallback: E): E {
     val name = optString(key, "").ifBlank { return fallback }
     return runCatching { enumValueOf<E>(name) }.getOrDefault(fallback)
 }
