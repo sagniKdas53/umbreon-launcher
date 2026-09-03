@@ -11,17 +11,9 @@
     <string name="unhide_app">Show in drawer</string>
     <string name="pin_to_dock">Add to dock</string>
     <string name="unpin_from_dock">Remove from dock</string>
-    <string name="shortcuts">Shortcuts</string>
     <string name="wallpaper">Change wallpaper</string>
     <string name="add_widget">Add widget</string>
     <string name="remove_widget">Remove widget</string>
-    <string name="resize_widget">Resize widget</string>
-    <string name="done">Done</string>
-    <string name="cancel">Cancel</string>
-    <string name="back">Back</string>
-    <string name="close">Close</string>
     <string name="widgets">Widgets</string>
-    <string name="hidden_apps">Hidden apps</string>
-    <string name="about">About</string>
     <string name="work_badge">Work</string>
 </resources>

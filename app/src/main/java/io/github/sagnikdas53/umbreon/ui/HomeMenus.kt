@@ -32,9 +32,9 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -166,8 +166,9 @@ fun WidgetPickerSheet(
     val context = LocalContext.current
     val packageManager = context.packageManager
 
-    val providers by produceState(initialValue = emptyList<AppWidgetProviderInfo>()) {
-        value = withContext(Dispatchers.IO) {
+    var providers by remember { mutableStateOf(emptyList<AppWidgetProviderInfo>()) }
+    LaunchedEffect(controller) {
+        providers = withContext(Dispatchers.IO) {
             controller.providers().sortedBy { it.loadLabel(packageManager).orEmpty().lowercase() }
         }
     }
@@ -202,8 +203,9 @@ private fun WidgetProviderRow(provider: AppWidgetProviderInfo, onClick: () -> Un
     val iconCache = LocalIconCache.current
     val sizePx = with(density) { 32.dp.toPx().toInt() }
 
-    val icon by produceState<ImageBitmap?>(initialValue = null, provider) {
-        value = withContext(Dispatchers.IO) {
+    var icon by remember(provider) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(provider, sizePx) {
+        icon = withContext(Dispatchers.IO) {
             val drawable = runCatching {
                 provider.loadIcon(context, context.resources.displayMetrics.densityDpi)
             }.getOrNull()
