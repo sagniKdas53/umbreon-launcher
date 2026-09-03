@@ -34,6 +34,11 @@ jobs:
       - name: Lint
         run: ./gradlew lintRelease --stacktrace
 
+      - name: Print the lint report
+        if: always()
+        run: |
+          find app/build -name 'lint-results-*.txt' -print -exec cat {} + || true
+
       - name: Assemble debug
         run: ./gradlew assembleDebug --stacktrace
 

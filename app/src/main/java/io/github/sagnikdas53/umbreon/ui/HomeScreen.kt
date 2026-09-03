@@ -22,7 +22,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import io.github.sagnikdas53.umbreon.data.AppEntry
@@ -51,6 +53,7 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
+    val haptics = LocalHapticFeedback.current
     val swipeThreshold = with(density) { 48.dp.toPx() }
 
     Box(
@@ -69,7 +72,13 @@ fun HomeScreen(
                 )
             }
             .pointerInput(Unit) {
-                detectTapGestures(onLongPress = { onHomeMenu() })
+                detectTapGestures(
+                    onLongPress = {
+                        // Tapping empty wallpaper gives no visual feedback, so give it a bump.
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onHomeMenu()
+                    }
+                )
             },
     ) {
         Column(

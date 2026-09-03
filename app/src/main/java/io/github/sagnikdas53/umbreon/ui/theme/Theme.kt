@@ -63,13 +63,11 @@ fun UmbreonTheme(
         ThemeMode.DARK, ThemeMode.BLACK -> true
     }
     val context = LocalContext.current
-    val dynamicAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
-    var scheme = when {
-        settings.dynamicColor && dynamicAvailable && dark -> dynamicDarkColorScheme(context)
-        settings.dynamicColor && dynamicAvailable -> dynamicLightColorScheme(context)
-        dark -> UmbreonDark
-        else -> UmbreonLight
+    var scheme = if (settings.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    } else {
+        if (dark) UmbreonDark else UmbreonLight
     }
 
     // True black for OLED panels: the drawer becomes indistinguishable from a powered-off pixel.

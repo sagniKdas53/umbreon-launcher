@@ -37,6 +37,17 @@ looking at the launcher, it is not doing anything.
 | Dependency metadata | `dependenciesInfo` is disabled, so the APK carries no Google-signed dependency blob. |
 | Bloat | R8 in full mode with resource shrinking on release builds; no `QUERY_ALL_PACKAGES`, only a `<queries>` entry for launchable activities. |
 
+## Known limitations
+
+- **Pinned shortcuts and widgets from other apps** ("add to home screen" inside Chrome, Contacts,
+  and similar) are not accepted yet. Umbreon has no free-form icon grid to put them on, and
+  half-supporting the pin request would be worse than declining it. Add widgets from the launcher's
+  own picker instead: long-press the home screen → Widgets.
+- **The home screen is a fixed layout**, not a draggable grid: clock, a vertical stack of widgets,
+  and a dock. This is deliberate — it is what keeps the launcher small and predictable.
+- **No icon packs.** Icon shape, size and themed icons are configurable; third-party icon packs are
+  not read.
+
 ## Requirements
 
 - Android 8.0 (API 26) or newer, including Android 15/16.

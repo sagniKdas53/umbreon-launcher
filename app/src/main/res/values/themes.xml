@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.Umbreon" parent="@android:style/Theme.Material.NoActionBar">
+    <style name="Theme.Umbreon.Base" parent="@android:style/Theme.Material.NoActionBar">
         <!-- The wallpaper is the launcher background; the window itself draws nothing. -->
         <item name="android:windowShowWallpaper">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>
@@ -10,6 +10,7 @@
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>
         <item name="android:windowTranslucentStatus">false</item>
         <item name="android:windowTranslucentNavigation">false</item>
-        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
     </style>
+
+    <style name="Theme.Umbreon" parent="Theme.Umbreon.Base" />
 </resources>
