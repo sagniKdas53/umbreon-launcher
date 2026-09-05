@@ -1,116 +1,154 @@
-# Umbreon Launcher — Build Recipe
+# Building Umbreon
 
-This is the exact workflow I followed to go from the stock Evie APK to the stripped, signed Umbreon Launcher APK. It is reproducible but requires Android-platform tooling. None of it is in a build script — these are the hand-typed commands I ran on 2026-08-27.
+One command, from the stock APK to a signed, verified build:
 
-## Prerequisites
+```bash
+tools/build.sh
+```
 
-| Tool | Where I got it | Notes |
+It writes `Umbreon-Launcher.apk` in the repo root and exits non-zero if the
+verifier finds anything wrong. Intermediates go in `build/` (gitignored); delete
+that directory for a clean run.
+
+## What you need
+
+| Tool | Needed for | Notes |
 |---|---|---|
-| `apktool` (≥ 2.9) | https://ibotpeaches.github.io/Apktool/install/ | I used `/tmp/apktool.jar` and ran it as `java -jar /tmp/apktool.jar` |
-| `keytool` (JDK) | `apt install default-jdk` | Used to generate `release-key.jks` |
-| `jarsigner` (JDK) | bundled with `keytool` | Used to sign the final APK |
-| Python 3.10+ + `androguard` | `pip install androguard` | Optional; for verification only |
-| `jadx` | https://github.com/skylot/jadx | Optional; for the Java-source reference in `jadx_output/` |
-| `unzip` / `zip` | `apt install zip unzip` | Used to repackage |
+| JDK 11+ | apktool, `keytool`, `jarsigner` | `java -version` |
+| Python 3.8+ | the strip, the manifest patch, alignment, the verifiers | stdlib only, no pip installs |
+| `zip` / `unzip` | reassembling `apk_contents/` | |
+| apktool | decompile and rebuild | fetched automatically on first run |
+| `zipalign` + `apksigner` | **optional** -- v2+v3 signatures | Android SDK build-tools |
 
-You do **not** need the Android SDK, `aapt2`, or `d8`. The smali compiler that ships inside `apktool.jar` (`baksmali`) is enough because we are patching existing smali, not building from Java sources.
+Nothing else. No Android SDK, no Gradle, no `aapt2` install -- apktool bundles
+the `aapt2` it needs, and the bytecode work is done on smali, not Java.
 
-## 1. Decompile the original APK
-
-```bash
-cp Evie.apk ./Evie-modern-unsigned.apk      # the original I started from
-java -jar /tmp/apktool.jar d -f -o apktool_output Evie-modern-unsigned.apk
-```
-
-This produces `apktool_output/smali/`, `apktool_output/smali_classes2/`, `apktool_output/res/`, `apktool_output/AndroidManifest.xml`, etc.
-
-## 2. Identify the bloat
+### Overrides
 
 ```bash
-# ad SDKs and crash reporters
-ls apktool_output/smali*/com/aol/ 2>/dev/null
-ls apktool_output/smali*/com/google/android/gms/ads/ 2>/dev/null
-ls apktool_output/smali*/com/unity3d/ads/ 2>/dev/null
-ls apktool_output/smali*/com/vungle/ 2>/dev/null
-ls apktool_output/smali*/com/crashlytics/ 2>/dev/null
-ls apktool_output/smali*/io/fabric/ 2>/dev/null
-ls apktool_output/smali*/com/linkedin/ 2>/dev/null
-ls apktool_output/smali*/com/google/android/youtube/ 2>/dev/null
-
-# the news feed
-ls apktool_output/smali*/com/voxel/simplesearchlauncher/sidescreen/
-ls apktool_output/smali*/com/evie/sidescreen/ 2>/dev/null
+APKTOOL=/path/to/apktool.jar   # skip the download
+KEYSTORE=/path/to/your.jks     # sign with your own key
+KEY_ALIAS=... KEY_PASS=...
+tools/build.sh /tmp/umbreon-build   # put intermediates elsewhere
 ```
 
-## 3. Patch the smali
+## What the script does
 
-For each bloat package, decide: **delete the package, or stub it?**
+1. **Assemble the stock APK** from `apk_contents/`. `resources.arsc` goes in
+   uncompressed and first; everything else is deflated. The old `META-INF/`
+   signature is dropped, since we re-sign at the end.
+2. **Decompile** with apktool into `build/src/`.
+3. **`tools/patch.py`** installs the shims from `tools/shims/` over the real
+   classes and replaces six method bodies with default returns. Every entry in
+   the `STUBS` table carries a comment saying what it does and why.
+4. **`tools/strip.py`** computes the closed deletable set (see *How the strip is
+   kept safe* in the README) and deletes it, writing the plan to
+   `build/strip-plan.json`. It also prints any reflective string lookup that
+   will now miss, so nothing goes quiet without being seen.
+5. **`tools/patch_manifest.py`** removes the bloat components, the API keys, the
+   dead permissions and the `<compatible-screens>` density lock.
+6. **Rebuild** with apktool.
+7. **Sign and align.** With `apksigner` on PATH: align, then sign v1+v2+v3.
+   Without it: `jarsigner` for v1, then align. The order differs on purpose --
+   a v2 signature covers the whole file so nothing may move after it, while a
+   v1 JAR signature covers entry contents only, so padding local headers
+   afterwards is safe.
+8. **Verify** with `tools/verify_dex.py` and `tools/verify_apk.py`.
 
-- **Delete** the package directory if it has no inbound references in non-bloat code (sidescreen is safe to delete; the home screen doesn't call into it).
-- **Stub** (replace with empty classes) if other code expects the class to exist with the same name (e.g. an `interface` referenced by `instanceof` checks, or a `ContentProvider` named in the manifest).
+## Changing what gets stripped
 
-For the audit on Aug 27, I deleted `sidescreen`, `aol/*`, `ads/*`, `unity3d.ads/*`, `vungle/*`, `crashlytics/*`, `fabric/*`, `linkedin/*`, and `youtube/*`.
+The package lists live at the top of the tools, with the reasoning next to them:
 
-I also patched the smali that *calls into* these packages (e.g. `com/voxel/simplesearchlauncher/analytics/...`) to skip those code paths. Those edits are visible in the smali diffs against `apktool_output/original/`.
+- `tools/strip.py` -> `BLOAT_PREFIXES`, and the note below it recording what is
+  deliberately *not* stripped (`com/facebook/*` is Fresco, the image loader, not
+  the Facebook SDK; `com/linkedin/urls` is an offline URL parser web search
+  uses).
+- `tools/patch.py` -> `STUBS`, and `tools/shims/` for replacement classes.
+- `tools/patch_manifest.py` -> `DROP_COMPONENTS`, `DROP_META`,
+  `DROP_PERMISSIONS`.
 
-> **Stubs vs delete:** the three `com/voxel/simplesearchlauncher/sidescreen/` stub files that remain in the final dex are intentional. Some resource lookups (`R.string.sidescreen_*`) still happen at class-init time, and removing the class entirely would break class resolution. The stubs are ~250 B each and do nothing.
-
-## 4. Rebuild the APK (unsigned)
+After changing a list, re-run the build. If you widened the strip and something
+in the launcher still references it, `strip.py` will hold it back rather than
+break it -- run with `--report` to see what got held back and who is holding it:
 
 ```bash
-java -jar /tmp/apktool.jar b apktool_output -o fresh_apk/unsigned.apk
+python3 tools/strip.py build/src --report
 ```
 
-The output `apktool_output/build/apk/classes.dex` should be noticeably smaller than `apk_contents/classes.dex` (7.67 MB vs 9.10 MB in my run).
+That "boundary" listing is the tool for deciding what to shim or stub next.
 
-## 5. Generate a signing key (once)
+## Verifying by hand
 
 ```bash
-keytool -genkey -v -keystore release-key.jks \
-  -keyalg RSA -keysize 2048 -validity 10000 \
-  -alias umbreon -storepass <YOUR_PASSWORD> -keypass <YOUR_PASSWORD> \
-  -dname "CN=Umbreon, OU=Personal, O=Sagnik, L=City, ST=State, C=US"
+python3 tools/verify_dex.py Umbreon-Launcher.apk --baseline build/Evie-original.apk
+python3 tools/verify_apk.py Umbreon-Launcher.apk
+python3 tools/zipalign.py Umbreon-Launcher.apk --check
+python3 -m unittest discover -s tests -v
 ```
 
-I lost the password I used; the keystore in this repo is kept for reproducibility but the APKs in the repo are already signed with it. If you want to re-sign with your own key, generate a new one and re-run step 6.
+`verify_dex.py` is the one that matters. It resolves every type reference and
+every method reference against the classes the APK defines, and compares to the
+stock APK so only *new* breakage counts -- the stock APK itself has 19
+unresolved types (build-time annotations, Conscrypt, Chromecast) that it already
+ships without.
 
-## 6. Sign the APK
+## Smoke testing on a device
+
+Static verification proves the APK is internally consistent. It cannot prove the
+launcher behaves. Before you make it your default launcher, do this:
 
 ```bash
-jarsigner -verbose -keystore release-key.jks -storepass <YOUR_PASSWORD> \
-  fresh_apk/unsigned.apk umbreon
-# rename to final
-mv fresh_apk/unsigned.apk Umbreon-Launcher-v2.apk
+adb install -r Umbreon-Launcher.apk
+
+# watch for crashes while you use it
+adb logcat -c && adb logcat AndroidRuntime:E "*:S"
+
+# make it home, then put it back if you don't like it
+adb shell cmd package set-home-activity is.shortcut/com.voxel.launcher3.Launcher
 ```
 
-## 7. Verify
+Worth exercising by hand: open the app drawer, search for an app, search for a
+contact, long-press the wallpaper and change it, open Settings, add and resize a
+widget, drop an app into a folder, and swipe right from home (you should hit the
+edge of the workspace, not a feed).
+
+## Regenerating the reference material
+
+The repo no longer commits the decompiled trees. To get them back:
 
 ```bash
-# Re-decompile and confirm the bloat packages are gone
-unzip -p Umbreon-Launcher-v2.apk classes.dex > /tmp/u.dex
-# Use a DEX parser — androguard, dexdump from build-tools, or baksmali
+tools/build.sh                    # build/src/ is the apktool tree
+java -jar build/apktool.jar d -o /tmp/stock build/Evie-original.apk   # unmodified
 
-# Confirm the size reduction
-stat -c '%n  %s bytes' \
-  apk_contents/classes.dex \
-  apktool_output/build/apk/classes.dex
-# expected:
-#   apk_contents/classes.dex                  9097316 bytes
-#   apktool_output/build/apk/classes.dex      7673808 bytes
+# Java sources, for reading
+jadx -d /tmp/jadx build/Evie-original.apk
 ```
-
-## 8. Run the static tests
-
-```bash
-cd tests
-python3 -m unittest test_apk_structure -v
-```
-
-These tests verify APK structure, package presence, manifest integrity, and DEX size reduction. They take ~0.2 s and need no device.
 
 ## Troubleshooting
 
-- **`apktool` says "bad magic" or "corrupt APK"** — the original APK is signed with v1 (JAR) only. `apktool d` should still work, but if it balks, run `jarsigner -verify Evie.apk` first.
-- **`adb install` fails with INSTALL_PARSE_FAILED_NO_CERTIFICATES** — you forgot to sign. Re-run step 6.
-- **Home button no longer launches Umbreon after install** — you have another launcher set as default. Reset via `adb shell cmd package set-home-activity is.shortcut/com.voxel.launcher3.Launcher`.
-- **App crashes on first launch** — the manifest's `android:hasCode` or `application` class still references something we removed. Check `adb logcat | grep AndroidRuntime` and look for `ClassNotFoundException` for one of the stub classes; the fix is to re-add the stub in `apktool_output/smali/...`.
+**`INSTALL_FAILED_NO_MATCHING_ABIS`** -- your phone has no 32-bit runtime. This
+build cannot be made to work on it; see *Known limitations* in the README.
+
+**`INSTALL_FAILED_UPDATE_INCOMPATIBLE`** -- you have a copy signed with a
+different key. Uninstall first (this loses your home screen layout).
+
+**`INSTALL_PARSE_FAILED_NO_CERTIFICATES`** -- the APK is unsigned. You are
+probably installing `build/Umbreon-unsigned.apk` instead of the one in the repo
+root.
+
+**apktool fails to rebuild after you edited smali** -- the error names the file
+and line. The usual cause is a `.locals` count that no longer matches the
+registers a hand-edited body uses; `tools/patch.py` generates these, so if you
+hand-edit, count them yourself.
+
+**It installs but force-closes on launch** -- get the stack trace first:
+
+```bash
+adb logcat -c && adb shell am start -n is.shortcut/com.voxel.launcher3.Launcher
+adb logcat -d AndroidRuntime:E "*:S"
+```
+
+A `NoClassDefFoundError` there means the strip removed something reachable that
+`verify_dex.py` could not see statically -- almost certainly a reflective lookup.
+Add the class's package to `PROTECTED_PREFIXES` in `tools/strip.py` and rebuild,
+and please note it in the README so the next person knows.

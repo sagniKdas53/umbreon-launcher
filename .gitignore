@@ -26,3 +26,7 @@ dist/
 *.tmp
 *.bak
 *.orig
+# Build workspace: tools/build.sh regenerates everything in here from
+# apk_contents/, including the decompiled smali tree. Nothing in it is source.
+build/
+*.jar

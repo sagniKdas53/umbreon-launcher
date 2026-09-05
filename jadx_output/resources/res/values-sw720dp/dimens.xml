@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <dimen name="app_icon_size">72dp</dimen>
-    <dimen name="cling_migration_content_margin">96dp</dimen>
-    <dimen name="cling_migration_content_width">320dp</dimen>
-    <dimen name="toolbar_button_horizontal_padding">8dp</dimen>
-    <dimen name="toolbar_button_vertical_padding">8dp</dimen>
-</resources>
