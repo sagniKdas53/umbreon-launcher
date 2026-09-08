@@ -11,6 +11,7 @@ import android.content.pm.ShortcutInfo
 import android.graphics.Rect
 import android.net.Uri
 import android.os.Bundle
+import android.os.Process
 import android.provider.AlarmClock
 import android.provider.CalendarContract
 import android.provider.Settings
@@ -26,14 +27,25 @@ object LauncherActions {
     fun launch(context: Context, entry: AppEntry, bounds: Rect?, source: View? = null) {
         val launcherApps = context.getSystemService(LauncherApps::class.java)
         val options = openAnimation(source, bounds)
-        val started = runCatching {
-            launcherApps?.startMainActivity(entry.componentName, entry.user, bounds, options)
+        val started = launcherApps != null && runCatching {
+            launcherApps.startMainActivity(entry.componentName, entry.user, bounds, options)
             true
         }.getOrDefault(false)
+        if (started) return
 
-        if (!started) startFallback(context, entry.componentName, bounds)
+        if (!isOwnUser(entry)) {
+            // The fallback below cannot carry a profile, so it would open the personal copy of a
+            // work app. Saying nothing happened beats opening a different app than the one tapped.
+            toast(context, "Could not open that app")
+            return
+        }
+        startFallback(context, entry.componentName, bounds)
     }
 
+    /**
+     * Last resort when [LauncherApps] refuses. A bare component [Intent] is always started as the
+     * launcher's own user, so callers must have established that the entry belongs to it.
+     */
     private fun startFallback(context: Context, component: ComponentName, bounds: Rect?) {
         val intent = Intent(Intent.ACTION_MAIN)
             .addCategory(Intent.CATEGORY_LAUNCHER)
@@ -51,12 +63,17 @@ object LauncherActions {
 
     fun openAppInfo(context: Context, entry: AppEntry, bounds: Rect?) {
         val launcherApps = context.getSystemService(LauncherApps::class.java)
-        val handled = runCatching {
-            launcherApps?.startAppDetailsActivity(entry.componentName, entry.user, bounds, null)
+        val handled = launcherApps != null && runCatching {
+            launcherApps.startAppDetailsActivity(entry.componentName, entry.user, bounds, null)
             true
         }.getOrDefault(false)
         if (handled) return
 
+        if (!isOwnUser(entry)) {
+            // Same reasoning as launch(): this would show the personal copy's settings page.
+            toast(context, "Could not open app info")
+            return
+        }
         val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
             .setData(Uri.fromParts("package", entry.packageName, null))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -70,6 +87,9 @@ object LauncherActions {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         safeStart(context, intent, "This app cannot be uninstalled")
     }
+
+    /** Whether [entry] belongs to the profile the launcher itself runs in. */
+    private fun isOwnUser(entry: AppEntry): Boolean = entry.user == Process.myUserHandle()
 
     /** System apps that were never updated cannot be removed, so the option is hidden for them. */
     fun isUninstallable(entry: AppEntry): Boolean {
