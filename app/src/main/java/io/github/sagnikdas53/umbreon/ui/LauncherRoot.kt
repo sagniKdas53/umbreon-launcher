@@ -43,6 +43,7 @@ fun LauncherRoot(
     viewModel: LauncherViewModel,
     controller: WidgetHostController,
     homeRequests: Int,
+    settingsRequests: Int,
     startInSettings: Boolean,
 ) {
     val context = LocalContext.current
@@ -95,6 +96,19 @@ fun LauncherRoot(
             appMenu = null
             viewModel.clearQuery()
             sheetState.partialExpand()
+        }
+    }
+
+    // Another app asking for launcher preferences opens settings over whatever else is up.
+    LaunchedEffect(settingsRequests) {
+        if (settingsRequests > 0) {
+            showHomeMenu = false
+            showWidgetManager = false
+            showWidgetPicker = false
+            appMenu = null
+            viewModel.clearQuery()
+            sheetState.partialExpand()
+            showSettings = true
         }
     }
 

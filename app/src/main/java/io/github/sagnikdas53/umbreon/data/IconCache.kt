@@ -54,10 +54,10 @@ class IconCache(context: Context) {
             runCatching { value.asAndroidBitmap().byteCount }.getOrDefault(1)
     }
 
-    fun peek(entry: AppEntry, spec: IconSpec): ImageBitmap? = cache.get(Key(entry.key, spec))
+    fun peek(entry: AppEntry, spec: IconSpec): ImageBitmap? = cache.get(keyOf(entry, spec))
 
     suspend fun load(entry: AppEntry, spec: IconSpec): ImageBitmap {
-        val key = Key(entry.key, spec)
+        val key = keyOf(entry, spec)
         cache.get(key)?.let { return it }
         val rendered = withContext(Dispatchers.Default) { render(entry, spec) }
         cache.put(key, rendered)
@@ -212,7 +212,14 @@ class IconCache(context: Context) {
         return Color.rgb((red / count).toInt(), (green / count).toInt(), (blue / count).toInt())
     }
 
-    private data class Key(val app: AppKey, val spec: IconSpec)
+    /**
+     * An app's version is part of its cache identity, so an update that swaps the icon without
+     * changing the component name renders fresh artwork instead of serving the old bitmap until
+     * the process or an icon setting changes. The superseded entry is evicted by the LRU.
+     */
+    private fun keyOf(entry: AppEntry, spec: IconSpec) = Key(entry.key, entry.version, spec)
+
+    private data class Key(val app: AppKey, val version: Int, val spec: IconSpec)
 
     private companion object {
         fun maxCacheBytes(): Int {

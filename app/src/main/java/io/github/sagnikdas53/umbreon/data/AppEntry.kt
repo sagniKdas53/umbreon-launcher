@@ -27,7 +27,15 @@ data class AppKey(
     }
 }
 
-/** A single entry in the app drawer. Equality is identity-based so list diffing stays cheap. */
+/**
+ * A single entry in the app drawer.
+ *
+ * Equality covers the key, the label, and [version] rather than the whole [LauncherActivityInfo],
+ * which has no useful equality of its own. That keeps list diffing cheap while still letting a
+ * reloaded list compare unequal to the old one: a renamed app, a locale change, or an update that
+ * only swaps the icon all bump one of the three, so the drawer's `StateFlow` emits instead of
+ * conflating the new list away and leaving stale labels and artwork on screen.
+ */
 @Immutable
 class AppEntry(
     val key: AppKey,
@@ -35,11 +43,15 @@ class AppEntry(
     val user: UserHandle,
     val isWork: Boolean,
     val info: LauncherActivityInfo,
+    /** Bumped by [AppRepository] whenever the system reports this package changed. */
+    val version: Int = 0,
 ) {
     val componentName: ComponentName get() = info.componentName
     val packageName: String get() = key.packageName
 
-    override fun equals(other: Any?): Boolean = other is AppEntry && other.key == key
-    override fun hashCode(): Int = key.hashCode()
-    override fun toString(): String = "AppEntry(${key.serialize()}, $label)"
+    override fun equals(other: Any?): Boolean =
+        other is AppEntry && other.key == key && other.label == label && other.version == version
+
+    override fun hashCode(): Int = (key.hashCode() * 31 + label.hashCode()) * 31 + version
+    override fun toString(): String = "AppEntry(${key.serialize()}, $label, v$version)"
 }

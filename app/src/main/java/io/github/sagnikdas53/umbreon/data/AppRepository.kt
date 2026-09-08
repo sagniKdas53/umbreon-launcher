@@ -20,6 +20,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.text.Collator
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * The list of launchable activities across every profile on the device, kept live.
@@ -43,18 +45,45 @@ class AppRepository(
     private val reloadLock = Mutex()
     private var started = false
 
+    /**
+     * How many times the system has told us a given package changed, keyed by package and profile.
+     * A component name and a label can both survive an update that swaps the app's icon, so this
+     * counter is what makes such an entry -- and the icon cached for it -- compare unequal.
+     */
+    private val packageVersions = ConcurrentHashMap<String, Int>()
+
+    /** Bumped for changes that affect every app at once, currently only a locale change. */
+    private val epoch = AtomicInteger(0)
+
     private val callback = object : LauncherApps.Callback() {
-        override fun onPackageRemoved(packageName: String, user: UserHandle) = reload()
-        override fun onPackageAdded(packageName: String, user: UserHandle) = reload()
-        override fun onPackageChanged(packageName: String, user: UserHandle) = reload()
-        override fun onPackagesAvailable(names: Array<out String>, user: UserHandle, replacing: Boolean) = reload()
-        override fun onPackagesUnavailable(names: Array<out String>, user: UserHandle, replacing: Boolean) = reload()
-        override fun onPackagesSuspended(names: Array<out String>?, user: UserHandle) = reload()
-        override fun onPackagesUnsuspended(names: Array<out String>?, user: UserHandle) = reload()
+        override fun onPackageRemoved(packageName: String, user: UserHandle) =
+            invalidate(user, arrayOf(packageName))
+
+        override fun onPackageAdded(packageName: String, user: UserHandle) =
+            invalidate(user, arrayOf(packageName))
+
+        override fun onPackageChanged(packageName: String, user: UserHandle) =
+            invalidate(user, arrayOf(packageName))
+
+        override fun onPackagesAvailable(names: Array<out String>, user: UserHandle, replacing: Boolean) =
+            invalidate(user, names)
+
+        override fun onPackagesUnavailable(names: Array<out String>, user: UserHandle, replacing: Boolean) =
+            invalidate(user, names)
+
+        override fun onPackagesSuspended(names: Array<out String>?, user: UserHandle) =
+            invalidate(user, names)
+
+        override fun onPackagesUnsuspended(names: Array<out String>?, user: UserHandle) =
+            invalidate(user, names)
     }
 
     private val profileReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context?, intent: Intent?) = reload()
+        override fun onReceive(context: Context?, intent: Intent?) {
+            // Labels and, for a few apps, icons are localised, so nothing cached survives.
+            if (intent?.action == Intent.ACTION_LOCALE_CHANGED) epoch.incrementAndGet()
+            reload()
+        }
     }
 
     fun start() {
@@ -78,6 +107,15 @@ class AppRepository(
         reload()
     }
 
+    /** Marks [names] as changed for [user] so their entries and icons are rebuilt, then reloads. */
+    private fun invalidate(user: UserHandle, names: Array<out String>?) {
+        val serial = serialFor(user)
+        names?.forEach { name ->
+            packageVersions.merge(versionKey(name, serial), 1) { old, increment -> old + increment }
+        }
+        reload()
+    }
+
     fun reload() {
         scope.launch(Dispatchers.Default) {
             reloadLock.withLock {
@@ -96,7 +134,7 @@ class AppRepository(
 
         val entries = ArrayList<AppEntry>(256)
         for (user in profiles) {
-            val serial = runCatching { userManager?.getSerialNumberForUser(user) ?: 0L }.getOrDefault(0L)
+            val serial = serialFor(user)
             // A locked or unavailable profile throws instead of returning an empty list.
             val activities = runCatching { launcher.getActivityList(null, user) }.getOrNull().orEmpty()
             for (activity in activities) {
@@ -109,6 +147,7 @@ class AppRepository(
                     user = user,
                     isWork = user != self,
                     info = activity,
+                    version = versionFor(component.packageName, serial),
                 )
             }
         }
@@ -122,6 +161,18 @@ class AppRepository(
         )
         return entries
     }
+
+    private fun serialFor(user: UserHandle): Long =
+        runCatching { userManager?.getSerialNumberForUser(user) ?: 0L }.getOrDefault(0L)
+
+    private fun versionKey(packageName: String, serial: Long): String = "$packageName/$serial"
+
+    /**
+     * Only ever increases: [epoch] is added rather than resetting the per-package counters, so a
+     * device-wide invalidation can never hand back a version an entry already had.
+     */
+    private fun versionFor(packageName: String, serial: Long): Int =
+        epoch.get() + (packageVersions[versionKey(packageName, serial)] ?: 0)
 
     /** Resolves a persisted key back to a live entry, or null if the app is gone. */
     fun find(key: AppKey): AppEntry? = _apps.value.firstOrNull { it.key == key }

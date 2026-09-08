@@ -27,6 +27,9 @@ class HomeActivity : ComponentActivity() {
     /** Bumped every time the user presses home, so the UI can return to a clean state. */
     private val homeRequests = mutableIntStateOf(0)
 
+    /** Bumped when something asks for launcher preferences while we are already running. */
+    private val settingsRequests = mutableIntStateOf(0)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -43,6 +46,7 @@ class HomeActivity : ComponentActivity() {
                         viewModel = viewModel<LauncherViewModel>(),
                         controller = widgets,
                         homeRequests = homeRequests.intValue,
+                        settingsRequests = settingsRequests.intValue,
                         startInSettings = startInSettings,
                     )
                 }
@@ -65,13 +69,19 @@ class HomeActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        homeRequests.intValue++
+        // Being singleTask, every later launch lands here rather than in onCreate, so the
+        // preferences filter only works if this looks at what it was actually asked for.
+        if (intent.action == Intent.ACTION_APPLICATION_PREFERENCES) {
+            settingsRequests.intValue++
+        } else {
+            homeRequests.intValue++
+        }
     }
 
     @Deprecated("Required by AppWidgetHost.startAppWidgetConfigureActivityForResult")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
-        widgets.onConfigureResult(requestCode, resultCode)
+        widgets.onConfigureResult(requestCode, resultCode, data)
     }
 }

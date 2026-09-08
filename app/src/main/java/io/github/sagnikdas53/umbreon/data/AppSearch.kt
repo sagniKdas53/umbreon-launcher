@@ -16,10 +16,15 @@ object AppSearch {
     private val diacritics = Regex("\\p{Mn}+")
     private val separators = Regex("[\\s._\\-/&:+]+")
 
-    /** Lower-cases and strips accents so "Pokédex" is reachable by typing "pokedex". */
+    /**
+     * Lower-cases and strips accents so "Pokédex" is reachable by typing "pokedex".
+     *
+     * Case folding is locale-invariant on purpose. Display casing would break search on devices
+     * set to Turkish, where "Instagram" lower-cases to a dotless "ı" that no typed "i" matches.
+     */
     fun normalize(text: String): String =
         diacritics.replace(Normalizer.normalize(text, Normalizer.Form.NFD), "")
-            .lowercase(Locale.getDefault())
+            .lowercase(Locale.ROOT)
             .trim()
 
     /**

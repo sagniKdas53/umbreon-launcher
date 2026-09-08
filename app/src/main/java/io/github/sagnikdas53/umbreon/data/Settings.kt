@@ -1,5 +1,7 @@
 package io.github.sagnikdas53.umbreon.data
 
+import android.annotation.SuppressLint
+import android.appwidget.AppWidgetManager
 import android.content.Context
 import androidx.compose.runtime.Immutable
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -76,6 +78,24 @@ class SettingsRepository(context: Context) {
     val state: StateFlow<UmbreonSettings> = _state.asStateFlow()
 
     val current: UmbreonSettings get() = _state.value
+
+    /**
+     * The widget id currently being bound or configured, or [AppWidgetManager.INVALID_APPWIDGET_ID].
+     *
+     * Persisted rather than held in memory because the system's bind dialog and a provider's
+     * configuration activity both run in another process and can outlive this one. An id kept only
+     * in a field would be forgotten on recreation, and the widget the user just configured would
+     * then be pruned as an orphan. Written with `commit` so it is on disk before that other
+     * activity starts.
+     */
+    var pendingWidgetId: Int
+        get() = prefs.getInt(KEY_PENDING_WIDGET, AppWidgetManager.INVALID_APPWIDGET_ID)
+        set(value) = writePendingWidgetId(value)
+
+    @SuppressLint("ApplySharedPref")
+    private fun writePendingWidgetId(value: Int) {
+        prefs.edit().putInt(KEY_PENDING_WIDGET, value).commit()
+    }
 
     fun update(transform: (UmbreonSettings) -> UmbreonSettings) {
         val updated = transform(_state.value)
@@ -221,8 +241,10 @@ class SettingsRepository(context: Context) {
                 showClock = json.optBoolean("showClock", settings.showClock),
                 showDate = json.optBoolean("showDate", settings.showDate),
                 clockFormat = json.readEnum("clockFormat", settings.clockFormat),
-                favorites = json.optJSONArray("favorites").toStringList().ifEmpty { settings.favorites },
-                hidden = json.optJSONArray("hidden").toStringList().toSet(),
+                // A present but empty array is a real value: a backup taken with nothing
+                // pinned has to be able to clear the favorites it is restored over.
+                favorites = json.optJSONArray("favorites")?.toStringList() ?: settings.favorites,
+                hidden = json.optJSONArray("hidden")?.toStringList()?.toSet() ?: settings.hidden,
             )
         }
         true
@@ -248,6 +270,7 @@ class SettingsRepository(context: Context) {
         const val KEY_FAVORITES = "favorites"
         const val KEY_HIDDEN = "hidden"
         const val KEY_WIDGETS = "widgets"
+        const val KEY_PENDING_WIDGET = "pending_widget"
     }
 }
 
@@ -261,7 +284,5 @@ private inline fun <reified E : Enum<E>> JSONObject.readEnum(key: String, fallba
     return runCatching { enumValueOf<E>(name) }.getOrDefault(fallback)
 }
 
-private fun JSONArray?.toStringList(): List<String> {
-    if (this == null) return emptyList()
-    return (0 until length()).mapNotNull { optString(it, null)?.takeIf { value -> value.isNotBlank() } }
-}
+private fun JSONArray.toStringList(): List<String> =
+    (0 until length()).mapNotNull { optString(it, null)?.takeIf { value -> value.isNotBlank() } }

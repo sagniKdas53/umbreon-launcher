@@ -29,13 +29,24 @@ class WidgetHostController(
     val appWidgetManager: AppWidgetManager = AppWidgetManager.getInstance(activity)
     val host: AppWidgetHost = AppWidgetHost(activity, HOST_ID)
 
-    private var pendingId = AppWidgetManager.INVALID_APPWIDGET_ID
+    /**
+     * Backed by preferences rather than a field: the bind dialog and a provider's configuration
+     * activity are other processes, and this one can be recreated or killed while either is in
+     * front. A forgotten id would be neither committed nor recognised as pending, so
+     * [pruneOrphanIds] would delete the widget the user had just finished configuring.
+     */
+    private var pendingId: Int
+        get() = settings.pendingWidgetId
+        set(value) {
+            if (settings.pendingWidgetId != value) settings.pendingWidgetId = value
+        }
+
     private var listening = false
 
     private val bindLauncher = activity.registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
-        val id = pendingId
+        val id = resolvePending(result.data)
         if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return@registerForActivityResult
         if (result.resultCode == Activity.RESULT_OK) {
             configureOrAdd(id)
@@ -120,9 +131,9 @@ class WidgetHostController(
     }
 
     /** Called by the activity's onActivityResult override. */
-    fun onConfigureResult(requestCode: Int, resultCode: Int) {
+    fun onConfigureResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if (requestCode != REQUEST_CONFIGURE) return
-        val id = pendingId
+        val id = resolvePending(data)
         if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return
         if (resultCode == Activity.RESULT_OK) {
             commit(id, providerInfo(id))
@@ -131,17 +142,37 @@ class WidgetHostController(
         }
     }
 
+    /**
+     * Both the bind dialog and a configuration activity echo the widget id back in their result,
+     * which is the more reliable of the two sources: it survives even a wipe of our stored state.
+     */
+    private fun resolvePending(data: Intent?): Int {
+        val echoed = data?.getIntExtra(
+            AppWidgetManager.EXTRA_APPWIDGET_ID,
+            AppWidgetManager.INVALID_APPWIDGET_ID,
+        ) ?: AppWidgetManager.INVALID_APPWIDGET_ID
+        if (echoed != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            pendingId = echoed
+            return echoed
+        }
+        return pendingId
+    }
+
     private fun commit(appWidgetId: Int, info: AppWidgetProviderInfo?) {
-        pendingId = AppWidgetManager.INVALID_APPWIDGET_ID
+        // Record the widget before dropping the pending marker, never the other way round: an
+        // id that is in neither place is an orphan the next prune would delete.
         settings.addWidget(appWidgetId, defaultHeightDp(info))
+        pendingId = AppWidgetManager.INVALID_APPWIDGET_ID
     }
 
     private fun releasePending() {
         val id = pendingId
         pendingId = AppWidgetManager.INVALID_APPWIDGET_ID
-        if (id != AppWidgetManager.INVALID_APPWIDGET_ID) {
-            runCatching { host.deleteAppWidgetId(id) }
-        }
+        if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return
+        // A pending id that is already on the home screen was committed by a run that died
+        // before it could clear the marker. It is a live widget, not a leak.
+        if (settings.current.widgets.any { it.id == id }) return
+        runCatching { host.deleteAppWidgetId(id) }
     }
 
     fun removeWidget(appWidgetId: Int) {
@@ -156,7 +187,14 @@ class WidgetHostController(
             .takeIf { minHeightDp > 0 } ?: WidgetEntry.DEFAULT_HEIGHT_DP
     }
 
-    /** Ids the host still owns but that no widget on the home screen refers to. */
+    /**
+     * Ids the host still owns but that no widget on the home screen refers to.
+     *
+     * The pending id is deliberately spared: it belongs to a flow that may still be in front of
+     * us. If that flow is instead abandoned outright -- the process is killed and never gets the
+     * result -- the id survives here until the next [requestWidget] releases it, so at most one
+     * can ever be stranded.
+     */
     private fun pruneOrphanIds() {
         val known = settings.current.widgets.map { it.id }.toSet()
         val owned = runCatching { host.appWidgetIds }.getOrNull() ?: return

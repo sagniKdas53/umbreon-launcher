@@ -1,11 +1,20 @@
 package io.github.sagnikdas53.umbreon
 
 import io.github.sagnikdas53.umbreon.data.AppSearch
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Locale
 
 class AppSearchTest {
+
+    private val defaultLocale: Locale = Locale.getDefault()
+
+    @After
+    fun restoreLocale() {
+        Locale.setDefault(defaultLocale)
+    }
 
     private val apps = listOf(
         "Calendar",
@@ -76,6 +85,14 @@ class AppSearchTest {
             { it.second },
         )
         assertEquals("Phone", ranked.single().first)
+    }
+
+    @Test
+    fun `case folding does not follow the display locale`() {
+        // Turkish lower-cases "I" to a dotless "i", which would stop a typed "i" from matching.
+        Locale.setDefault(Locale.forLanguageTag("tr-TR"))
+        assertEquals("instagram", AppSearch.normalize("Instagram"))
+        assertEquals("Instagram", AppSearch.rank(listOf("Instagram", "Signal"), "insta", { it }).first())
     }
 
     @Test
