@@ -129,9 +129,10 @@ private fun SettingsList(
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         val ok = runCatching {
-            context.contentResolver.openOutputStream(uri)?.use { stream ->
-                stream.write(viewModel.settingsRepository.exportJson().toByteArray())
-            }
+            // A provider that hands back no stream has written nothing. Letting the safe call
+            // swallow that would report a backup the user does not actually have.
+            val stream = checkNotNull(context.contentResolver.openOutputStream(uri))
+            stream.use { it.write(viewModel.settingsRepository.exportJson().toByteArray()) }
         }.isSuccess
         Toast.makeText(context, if (ok) "Settings exported" else "Export failed", Toast.LENGTH_SHORT).show()
     }

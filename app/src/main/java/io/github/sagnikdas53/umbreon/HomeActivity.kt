@@ -78,10 +78,10 @@ class HomeActivity : ComponentActivity() {
         }
     }
 
-    @Deprecated("Required by AppWidgetHost.startAppWidgetConfigureActivityForResult")
+    @Deprecated("Required by the widget bind and configure flows, which use fixed request codes")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
-        widgets.onConfigureResult(requestCode, resultCode, data)
+        widgets.onActivityResult(requestCode, resultCode, data)
     }
 }

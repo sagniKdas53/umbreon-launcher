@@ -5,11 +5,14 @@ import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.Intent
+import android.content.pm.LauncherApps
+import android.os.Handler
+import android.os.Looper
 import android.os.Process
+import android.os.UserHandle
 import android.os.UserManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
-import androidx.activity.result.contract.ActivityResultContracts
 import io.github.sagnikdas53.umbreon.data.SettingsRepository
 import io.github.sagnikdas53.umbreon.data.WidgetEntry
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,44 +48,70 @@ class WidgetHostController(
         }
 
     private var listening = false
+    private var watchingPackages = false
 
     private val _providerGeneration = MutableStateFlow(0)
 
     /**
-     * Bumped every time the launcher comes back to the foreground, as a key for anything that
-     * caches a [providerInfo] lookup.
+     * A key for anything that caches a [providerInfo] lookup.
      *
      * A provider can be missing for reasons that later go away -- a work profile turned off, an
-     * app mid-update -- and none of them change a widget's id or its stored entry. Enabling a
-     * profile happens in system settings, which stops the launcher, so returning to it is exactly
-     * the moment to ask again rather than keep showing "no longer available" forever. The app
-     * list is reloaded on the same signal, for the same reason.
+     * app mid-update -- and none of them change a widget's id or its stored entry, so without a
+     * key of their own those lookups would keep reporting "no longer available" forever. It is
+     * bumped when the launcher returns to the foreground, which covers a profile enabled from
+     * system settings, and on package callbacks, which cover an update that lands while the
+     * launcher is still on screen.
      */
     val providerGeneration: StateFlow<Int> = _providerGeneration.asStateFlow()
 
-    private val bindLauncher = activity.registerForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        val id = resolvePending(result.data)
-        if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return@registerForActivityResult
-        if (result.resultCode == Activity.RESULT_OK) {
-            configureOrAdd(id)
-        } else {
-            releasePending()
-        }
+    private val launcherApps = activity.getSystemService(LauncherApps::class.java)
+
+    private val packageCallback = object : LauncherApps.Callback() {
+        override fun onPackageRemoved(packageName: String, user: UserHandle) = invalidateProviders()
+        override fun onPackageAdded(packageName: String, user: UserHandle) = invalidateProviders()
+        override fun onPackageChanged(packageName: String, user: UserHandle) = invalidateProviders()
+        override fun onPackagesAvailable(names: Array<out String>, user: UserHandle, replacing: Boolean) =
+            invalidateProviders()
+
+        override fun onPackagesUnavailable(names: Array<out String>, user: UserHandle, replacing: Boolean) =
+            invalidateProviders()
+
+        override fun onPackagesSuspended(names: Array<out String>?, user: UserHandle) = invalidateProviders()
+        override fun onPackagesUnsuspended(names: Array<out String>?, user: UserHandle) = invalidateProviders()
     }
 
     fun onStart() {
-        if (listening) return
-        listening = runCatching { host.startListening() }.isSuccess
+        // Each of these is tracked separately so it stays balanced on its own: sharing one flag
+        // would leak the package callback for the life of the process on any start where
+        // startListening happened to fail.
+        if (!listening) {
+            listening = runCatching { host.startListening() }.isSuccess
+        }
+        if (!watchingPackages) {
+            // Watched only while the launcher is on screen; off screen, the bump on the next
+            // onStart covers whatever changed in the meantime.
+            watchingPackages = runCatching {
+                launcherApps?.registerCallback(packageCallback, Handler(Looper.getMainLooper()))
+                true
+            }.getOrDefault(false)
+        }
         pruneOrphanIds()
-        _providerGeneration.value++
+        invalidateProviders()
     }
 
     fun onStop() {
-        if (!listening) return
-        listening = false
-        runCatching { host.stopListening() }
+        if (listening) {
+            listening = false
+            runCatching { host.stopListening() }
+        }
+        if (watchingPackages) {
+            watchingPackages = false
+            runCatching { launcherApps?.unregisterCallback(packageCallback) }
+        }
+    }
+
+    private fun invalidateProviders() {
+        _providerGeneration.value++
     }
 
     /** Every widget provider installed for any profile on this device. */
@@ -123,7 +152,11 @@ class WidgetHostController(
             .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
             .putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, provider.provider)
             .putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER_PROFILE, provider.profile)
-        val launched = runCatching { bindLauncher.launch(intent) }.isSuccess
+        val launched = runCatching {
+            @Suppress("DEPRECATION")
+            activity.startActivityForResult(intent, REQUEST_BIND)
+            true
+        }.getOrDefault(false)
         if (!launched) releasePending()
     }
 
@@ -148,16 +181,25 @@ class WidgetHostController(
         commit(appWidgetId, info)
     }
 
-    /** Called by the activity's onActivityResult override. */
-    fun onConfigureResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        if (requestCode != REQUEST_CONFIGURE) return
+    /**
+     * Called by the activity's onActivityResult override, for both steps that leave the launcher.
+     *
+     * Both use a fixed request code rather than `ActivityResultRegistry`. The activity is
+     * `stateNotNeeded`, so the system may recreate it with no saved instance state while the
+     * system's bind dialog or a configuration activity is in front, and the registry's
+     * request-code mapping does not survive that -- the result would never reach its callback and
+     * a widget the user just granted permission for would be dropped. A constant survives it.
+     */
+    fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode != REQUEST_BIND && requestCode != REQUEST_CONFIGURE) return
         val id = resolvePending(data)
         if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return
-        if (resultCode == Activity.RESULT_OK) {
-            commit(id, providerInfo(id))
-        } else {
+        if (resultCode != Activity.RESULT_OK) {
             releasePending()
+            return
         }
+        // Binding is only the first step; configuration, if any, still has to run.
+        if (requestCode == REQUEST_BIND) configureOrAdd(id) else commit(id, providerInfo(id))
     }
 
     /**
@@ -224,6 +266,7 @@ class WidgetHostController(
     private companion object {
         // Arbitrary but stable: changing it would orphan every widget the user has added.
         const val HOST_ID = 0x554D
+        const val REQUEST_BIND = 0x5700
         const val REQUEST_CONFIGURE = 0x5701
     }
 }
