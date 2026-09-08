@@ -8,6 +8,13 @@ import androidx.compose.runtime.Immutable
 /**
  * Stable identity of a launchable activity, including which profile it belongs to.
  * The user is stored as its serial number so it can be persisted and resolved again later.
+ *
+ * That serial is stable on this device but assigned by whichever device created the profile, so a
+ * key is only portable as far as the profile is. Personal entries survive a backup restore or a
+ * JSON import because the primary user is serial 0 everywhere; a work-profile entry whose serial
+ * differs on the destination will not match any installed app and is dropped rather than resolved
+ * to a same-numbered profile that may be something else entirely. See "Known limitations" in the
+ * README -- carrying these across devices needs a portable profile identity, not a serial.
  */
 @Immutable
 data class AppKey(

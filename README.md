@@ -47,6 +47,14 @@ looking at the launcher, it is not doing anything.
   and a dock. This is deliberate — it is what keeps the launcher small and predictable.
 - **No icon packs.** Icon shape, size and themed icons are configurable; third-party icon packs are
   not read.
+- **Work-profile pins and hidden apps do not survive a move to another device.** An app is
+  identified by its component plus the serial number of the profile it lives in, and that serial is
+  assigned by the device that created the profile. Personal-profile entries come through a backup
+  restore, a device transfer or a JSON import intact, because the primary user is serial 0
+  everywhere; a work-profile entry restored onto a device whose work profile was given a different
+  serial simply will not match, and is dropped. Re-pin and re-hide those by hand after a move.
+  Fixing this properly needs a profile identity that is portable between devices, which a serial is
+  not.
 
 ## Requirements
 
