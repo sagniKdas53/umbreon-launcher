@@ -1,4 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  An allowlist: only the file named here leaves the device. In particular that excludes
+  umbreon_device.xml, which holds hosted app-widget ids. Those are handed out by this device's
+  AppWidgetHost and mean nothing on another one, so restoring them would rebuild the home screen
+  out of widgets that can never resolve.
+-->
 <data-extraction-rules>
     <cloud-backup>
         <include domain="sharedpref" path="umbreon_settings.xml" />

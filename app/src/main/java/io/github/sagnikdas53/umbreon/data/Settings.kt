@@ -74,6 +74,19 @@ class SettingsRepository(context: Context) {
     private val prefs = context.applicationContext
         .getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)
 
+    /**
+     * Hosted widget ids, in a file of their own so the backup rules can leave them behind.
+     *
+     * An [android.appwidget.AppWidgetHost] id means nothing outside the device that handed it
+     * out. Restoring one onto a new phone through cloud backup or a device transfer would put a
+     * stack of permanently unavailable widgets on the home screen while the new host's real ids
+     * went unclaimed, and honouring them properly needs the whole ACTION_APPWIDGET_HOST_RESTORED
+     * remapping dance. Keeping them out of the backup is the honest alternative, and it matches
+     * [exportJson], which has always omitted them for the same reason.
+     */
+    private val devicePrefs = context.applicationContext
+        .getSharedPreferences(DEVICE_FILE_NAME, Context.MODE_PRIVATE)
+
     private val _state = MutableStateFlow(read())
     val state: StateFlow<UmbreonSettings> = _state.asStateFlow()
 
@@ -89,12 +102,12 @@ class SettingsRepository(context: Context) {
      * activity starts.
      */
     var pendingWidgetId: Int
-        get() = prefs.getInt(KEY_PENDING_WIDGET, AppWidgetManager.INVALID_APPWIDGET_ID)
+        get() = devicePrefs.getInt(KEY_PENDING_WIDGET, AppWidgetManager.INVALID_APPWIDGET_ID)
         set(value) = writePendingWidgetId(value)
 
     @SuppressLint("ApplySharedPref")
     private fun writePendingWidgetId(value: Int) {
-        prefs.edit().putInt(KEY_PENDING_WIDGET, value).commit()
+        devicePrefs.edit().putInt(KEY_PENDING_WIDGET, value).commit()
     }
 
     fun update(transform: (UmbreonSettings) -> UmbreonSettings) {
@@ -172,7 +185,7 @@ class SettingsRepository(context: Context) {
             favorites = prefs.getString(KEY_FAVORITES, null).orEmpty()
                 .split('\n').filter { it.isNotBlank() },
             hidden = prefs.getStringSet(KEY_HIDDEN, emptySet())?.toSet().orEmpty(),
-            widgets = prefs.getString(KEY_WIDGETS, null).orEmpty()
+            widgets = devicePrefs.getString(KEY_WIDGETS, null).orEmpty()
                 .split('\n').mapNotNull { WidgetEntry.deserialize(it) },
         )
     }
@@ -196,8 +209,11 @@ class SettingsRepository(context: Context) {
             putString(KEY_CLOCK_FORMAT, settings.clockFormat.name)
             putString(KEY_FAVORITES, settings.favorites.joinToString("\n"))
             putStringSet(KEY_HIDDEN, settings.hidden)
-            putString(KEY_WIDGETS, settings.widgets.joinToString("\n") { it.serialize() })
         }.apply()
+
+        devicePrefs.edit()
+            .putString(KEY_WIDGETS, settings.widgets.joinToString("\n") { it.serialize() })
+            .apply()
     }
 
     /** Everything except hosted widget ids, which are meaningless on another device. */
@@ -252,6 +268,7 @@ class SettingsRepository(context: Context) {
 
     private companion object {
         const val FILE_NAME = "umbreon_settings"
+        const val DEVICE_FILE_NAME = "umbreon_device"
         const val KEY_THEME = "theme_mode"
         const val KEY_DYNAMIC_COLOR = "dynamic_color"
         const val KEY_ICON_SHAPE = "icon_shape"

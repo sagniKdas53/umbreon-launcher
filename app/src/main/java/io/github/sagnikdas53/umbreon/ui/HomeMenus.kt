@@ -45,6 +45,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.sagnikdas53.umbreon.R
 import io.github.sagnikdas53.umbreon.data.LauncherActions
 import io.github.sagnikdas53.umbreon.data.WidgetEntry
@@ -103,6 +104,7 @@ fun WidgetManagerSheet(
     onMove: (Int, Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val generation by controller.providerGeneration.collectAsStateWithLifecycle()
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState()) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
             SheetRow(
@@ -117,7 +119,7 @@ fun WidgetManagerSheet(
             if (widgets.isNotEmpty()) HorizontalDivider(Modifier.padding(vertical = 8.dp))
 
             for (widget in widgets) {
-                val info = remember(widget.id) { controller.providerInfo(widget.id) }
+                val info = remember(widget.id, generation) { controller.providerInfo(widget.id) }
                 val label = info?.loadLabel(LocalContext.current.packageManager) ?: "Unavailable widget"
 
                 Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {

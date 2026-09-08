@@ -25,6 +25,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.sagnikdas53.umbreon.data.WidgetEntry
 import io.github.sagnikdas53.umbreon.widget.WidgetHostController
 
@@ -37,13 +38,14 @@ fun WidgetStack(
     modifier: Modifier = Modifier,
 ) {
     if (widgets.isEmpty()) return
+    val generation by controller.providerGeneration.collectAsStateWithLifecycle()
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         for (widget in widgets) {
             key(widget.id) {
-                HostedWidget(widget, controller, onRemove)
+                HostedWidget(widget, controller, generation, onRemove)
             }
         }
     }
@@ -53,14 +55,17 @@ fun WidgetStack(
 private fun HostedWidget(
     widget: WidgetEntry,
     controller: WidgetHostController,
+    generation: Int,
     onRemove: (Int) -> Unit,
 ) {
-    val info = remember(widget.id) { controller.providerInfo(widget.id) }
+    // Keyed on the generation as well as the id: a provider that was unavailable when this first
+    // ran can come back without either of those changing. See [WidgetHostController.providerGeneration].
+    val info = remember(widget.id, generation) { controller.providerInfo(widget.id) }
     val density = LocalDensity.current
     var widthDp by remember { mutableIntStateOf(0) }
 
     if (info == null) {
-        // The provider was uninstalled or its profile is unavailable.
+        // The provider was uninstalled, or its profile is unavailable for now.
         Surface(
             color = MaterialTheme.colorScheme.errorContainer,
             shape = RoundedCornerShape(20.dp),

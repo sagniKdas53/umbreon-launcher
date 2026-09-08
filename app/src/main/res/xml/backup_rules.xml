@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  The pre-Android-12 counterpart of data_extraction_rules.xml, and an allowlist for the same
+  reason: umbreon_device.xml holds device-local app-widget ids and must not travel.
+-->
 <full-backup-content>
     <include domain="sharedpref" path="umbreon_settings.xml" />
 </full-backup-content>

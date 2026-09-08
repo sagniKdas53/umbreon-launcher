@@ -12,6 +12,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import io.github.sagnikdas53.umbreon.data.SettingsRepository
 import io.github.sagnikdas53.umbreon.data.WidgetEntry
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Hosts home-screen app widgets.
@@ -43,6 +46,20 @@ class WidgetHostController(
 
     private var listening = false
 
+    private val _providerGeneration = MutableStateFlow(0)
+
+    /**
+     * Bumped every time the launcher comes back to the foreground, as a key for anything that
+     * caches a [providerInfo] lookup.
+     *
+     * A provider can be missing for reasons that later go away -- a work profile turned off, an
+     * app mid-update -- and none of them change a widget's id or its stored entry. Enabling a
+     * profile happens in system settings, which stops the launcher, so returning to it is exactly
+     * the moment to ask again rather than keep showing "no longer available" forever. The app
+     * list is reloaded on the same signal, for the same reason.
+     */
+    val providerGeneration: StateFlow<Int> = _providerGeneration.asStateFlow()
+
     private val bindLauncher = activity.registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -59,6 +76,7 @@ class WidgetHostController(
         if (listening) return
         listening = runCatching { host.startListening() }.isSuccess
         pruneOrphanIds()
+        _providerGeneration.value++
     }
 
     fun onStop() {
