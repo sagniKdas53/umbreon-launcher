@@ -32,7 +32,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.sagnikdas53.umbreon.data.AppEntry
 import io.github.sagnikdas53.umbreon.data.LauncherActions
 import io.github.sagnikdas53.umbreon.widget.WidgetHostController
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import android.app.Activity
 import android.graphics.Rect as AndroidRect
 
@@ -82,24 +84,35 @@ fun LauncherRoot(
         ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        val ok = runCatching {
-            // A provider that hands back no stream has written nothing. Letting the safe call
-            // swallow that would report a backup the user does not actually have.
-            val stream = checkNotNull(context.contentResolver.openOutputStream(uri))
-            stream.use { it.write(viewModel.settingsRepository.exportJson().toByteArray()) }
-        }.isSuccess
-        Toast.makeText(context, if (ok) "Settings exported" else "Export failed", Toast.LENGTH_SHORT).show()
+        // The result arrives on the main thread, but the provider behind the picked document may
+        // be a remote one, so neither the write below nor the read further down happens here.
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    // A provider that hands back no stream has written nothing. Letting the safe
+                    // call swallow that would report a backup the user does not actually have.
+                    val stream = checkNotNull(context.contentResolver.openOutputStream(uri))
+                    stream.use { it.write(viewModel.settingsRepository.exportJson().toByteArray()) }
+                }.isSuccess
+            }
+            Toast.makeText(context, if (ok) "Settings exported" else "Export failed", Toast.LENGTH_SHORT).show()
+        }
     }
 
     val importSettings = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        val text = runCatching {
-            context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-        }.getOrNull()
-        val ok = text != null && viewModel.settingsRepository.importJson(text)
-        Toast.makeText(context, if (ok) "Settings restored" else "Could not read that file", Toast.LENGTH_SHORT).show()
+        scope.launch {
+            val text = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                }.getOrNull()
+            }
+            // Parsing and applying are cheap and touch the settings flow, so they stay here.
+            val ok = text != null && viewModel.settingsRepository.importJson(text)
+            Toast.makeText(context, if (ok) "Settings restored" else "Could not read that file", Toast.LENGTH_SHORT).show()
+        }
     }
 
     val drawerOpen = sheetState.targetValue == SheetValue.Expanded
@@ -269,7 +282,12 @@ fun LauncherRoot(
         )
     }
 
-    BackHandler(enabled = drawerOpen && !showSettings) {
-        closeDrawer()
+    // Back never walks off the home screen. Settings and the modal sheets each have their own
+    // handler and this one stands aside for them -- it is registered last, so an enabled handler
+    // here would win over theirs -- but at the root it stays enabled and does nothing, rather
+    // than letting the default finish the launcher and reveal whatever app was last in front.
+    val overlayOpen = appMenu != null || showHomeMenu || showWidgetManager || showWidgetPicker
+    BackHandler(enabled = !showSettings && !overlayOpen) {
+        if (drawerOpen) closeDrawer()
     }
 }
