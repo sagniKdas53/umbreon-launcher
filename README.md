@@ -107,7 +107,20 @@ CI is signed only if the four secrets above are configured on the repository.
 
 ## Installing
 
+The debug build is signed with the local debug key, so it installs as it comes out of the box. It
+carries the `.debug` application id suffix and sits alongside a release install rather than
+replacing it.
+
 ```bash
+./gradlew assembleDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+A release build is installable only once signing is configured as described above. Without it
+`assembleRelease` leaves `app-release-unsigned.apk`, which Android refuses to install.
+
+```bash
+./gradlew assembleRelease
 adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 

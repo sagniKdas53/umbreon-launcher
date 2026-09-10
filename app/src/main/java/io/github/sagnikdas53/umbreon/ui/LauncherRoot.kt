@@ -86,6 +86,14 @@ fun LauncherRoot(
         viewModel.clearQuery()
     }
 
+    // A cold start lands on a clean home screen too. That used to fall out of the activity being
+    // stateNotNeeded, which saved no state at all; it now saves state so the settings file pickers
+    // can receive their results, and without this the drawer would come back expanded.
+    LaunchedEffect(Unit) {
+        viewModel.clearQuery()
+        sheetState.partialExpand()
+    }
+
     // Pressing home closes whatever is open and returns to a clean home screen.
     LaunchedEffect(homeRequests) {
         if (homeRequests > 0) {
