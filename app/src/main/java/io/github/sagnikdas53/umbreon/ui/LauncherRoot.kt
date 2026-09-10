@@ -1,0 +1,293 @@
+package io.github.sagnikdas53.umbreon.ui
+
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.BottomSheetScaffold
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberBottomSheetScaffoldState
+import androidx.compose.material3.rememberStandardBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.sagnikdas53.umbreon.data.AppEntry
+import io.github.sagnikdas53.umbreon.data.LauncherActions
+import io.github.sagnikdas53.umbreon.widget.WidgetHostController
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import android.app.Activity
+import android.graphics.Rect as AndroidRect
+
+/**
+ * Wires the whole launcher together: home underneath, the drawer as a sheet that can be pulled
+ * over it, and settings as a full-screen layer above both.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LauncherRoot(
+    viewModel: LauncherViewModel,
+    controller: WidgetHostController,
+    homeRequests: Int,
+    settingsRequests: Int,
+    startInSettings: Boolean,
+) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    val scope = rememberCoroutineScope()
+
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val favorites by viewModel.favorites.collectAsStateWithLifecycle()
+    val results by viewModel.searchResults.collectAsStateWithLifecycle()
+    val hiddenApps by viewModel.hiddenApps.collectAsStateWithLifecycle()
+    val query by viewModel.query.collectAsStateWithLifecycle()
+
+    val iconSpec = rememberIconSpec(settings)
+
+    val sheetState = rememberStandardBottomSheetState(
+        initialValue = SheetValue.PartiallyExpanded,
+        skipHiddenState = true,
+    )
+    val scaffoldState = rememberBottomSheetScaffoldState(bottomSheetState = sheetState)
+
+    var showSettings by remember { mutableStateOf(startInSettings) }
+    var showHomeMenu by remember { mutableStateOf(false) }
+    var showWidgetManager by remember { mutableStateOf(false) }
+    var showWidgetPicker by remember { mutableStateOf(false) }
+    var appMenu by remember { mutableStateOf<Pair<AppEntry, AndroidRect?>?>(null) }
+
+    // The settings file pickers are registered here rather than inside SettingsScreen so they
+    // exist whether or not settings is on screen. A document picker can outlive this process, and
+    // on the way back a result reaches only a launcher that has re-registered under the same key;
+    // one that lives inside a screen the user is no longer on never gets that chance, so the
+    // export or restore would end in silence.
+    val exportSettings = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        // The result arrives on the main thread, but the provider behind the picked document may
+        // be a remote one, so neither the write below nor the read further down happens here.
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    // A provider that hands back no stream has written nothing. Letting the safe
+                    // call swallow that would report a backup the user does not actually have.
+                    val stream = checkNotNull(context.contentResolver.openOutputStream(uri))
+                    stream.use { it.write(viewModel.settingsRepository.exportJson().toByteArray()) }
+                }.isSuccess
+            }
+            Toast.makeText(context, if (ok) "Settings exported" else "Export failed", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val importSettings = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val text = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                }.getOrNull()
+            }
+            // Parsing and applying are cheap and touch the settings flow, so they stay here.
+            val ok = text != null && viewModel.settingsRepository.importJson(text)
+            Toast.makeText(context, if (ok) "Settings restored" else "Could not read that file", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val drawerOpen = sheetState.targetValue == SheetValue.Expanded
+
+    fun closeDrawer() {
+        scope.launch { sheetState.partialExpand() }
+    }
+
+    fun openDrawer() {
+        scope.launch { sheetState.expand() }
+    }
+
+    fun openApp(entry: AppEntry, bounds: AndroidRect?) {
+        LauncherActions.launch(context, entry, bounds?.takeIf { !it.isEmpty }, view)
+        closeDrawer()
+        viewModel.clearQuery()
+    }
+
+    // A cold start lands on a clean home screen too. That used to fall out of the activity being
+    // stateNotNeeded, which saved no state at all; it now saves state so the settings file pickers
+    // can receive their results, and without this the drawer would come back expanded.
+    LaunchedEffect(Unit) {
+        viewModel.clearQuery()
+        sheetState.partialExpand()
+    }
+
+    // Pressing home closes whatever is open and returns to a clean home screen.
+    LaunchedEffect(homeRequests) {
+        if (homeRequests > 0) {
+            showSettings = false
+            showHomeMenu = false
+            showWidgetManager = false
+            showWidgetPicker = false
+            appMenu = null
+            viewModel.clearQuery()
+            sheetState.partialExpand()
+        }
+    }
+
+    // Another app asking for launcher preferences opens settings over whatever else is up.
+    LaunchedEffect(settingsRequests) {
+        if (settingsRequests > 0) {
+            showHomeMenu = false
+            showWidgetManager = false
+            showWidgetPicker = false
+            appMenu = null
+            viewModel.clearQuery()
+            sheetState.partialExpand()
+            showSettings = true
+        }
+    }
+
+    // A closed drawer should never come back still holding the last search.
+    LaunchedEffect(sheetState) {
+        snapshotFlow { sheetState.currentValue }.collect { value ->
+            if (value != SheetValue.Expanded) viewModel.clearQuery()
+        }
+    }
+
+    // Status-bar icons: dark over the drawer's light surface, light over the wallpaper.
+    val lightSurfaceShowing = drawerOpen || showSettings
+    val darkTheme = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    LaunchedEffect(lightSurfaceShowing, darkTheme, view) {
+        val window = (view.context as? Activity)?.window ?: return@LaunchedEffect
+        val controllerCompat = WindowCompat.getInsetsController(window, view)
+        val lightIcons = lightSurfaceShowing && !darkTheme
+        controllerCompat.isAppearanceLightStatusBars = lightIcons
+        controllerCompat.isAppearanceLightNavigationBars = lightIcons
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        BottomSheetScaffold(
+            scaffoldState = scaffoldState,
+            sheetPeekHeight = 0.dp,
+            sheetContainerColor = MaterialTheme.colorScheme.surface
+                .copy(alpha = settings.drawerScrimAlpha / 100f),
+            sheetContentColor = MaterialTheme.colorScheme.onSurface,
+            sheetShadowElevation = 0.dp,
+            sheetTonalElevation = 0.dp,
+            sheetDragHandle = { BottomSheetDefaults.DragHandle() },
+            containerColor = Color.Transparent,
+            contentColor = Color.White,
+            sheetContent = {
+                AppDrawer(
+                    apps = results,
+                    query = query,
+                    settings = settings,
+                    iconSpec = iconSpec,
+                    autoFocus = drawerOpen && settings.openKeyboardInDrawer,
+                    onQueryChange = { value -> viewModel.setQuery(value) },
+                    onAppClick = { entry, bounds -> openApp(entry, bounds) },
+                    onAppLongClick = { entry, bounds -> appMenu = entry to bounds },
+                    onOpenSettings = {
+                        closeDrawer()
+                        showSettings = true
+                    },
+                )
+            },
+        ) {
+            HomeScreen(
+                settings = settings,
+                favorites = favorites,
+                iconSpec = iconSpec,
+                controller = controller,
+                onOpenDrawer = ::openDrawer,
+                onHomeMenu = { showHomeMenu = true },
+                onAppClick = { entry, bounds -> openApp(entry, bounds) },
+                onAppLongClick = { entry, bounds -> appMenu = entry to bounds },
+                onRemoveWidget = { id -> controller.removeWidget(id) },
+                onClockClick = { LauncherActions.openClock(context) },
+                onDateClick = { LauncherActions.openCalendar(context) },
+            )
+        }
+
+        if (showSettings) {
+            SettingsScreen(
+                viewModel = viewModel,
+                settings = settings,
+                hiddenApps = hiddenApps,
+                onManageWidgets = { showWidgetManager = true },
+                onExportSettings = { exportSettings.launch("umbreon-settings.json") },
+                onRestoreSettings = {
+                    importSettings.launch(arrayOf("application/json", "text/plain", "*/*"))
+                },
+                onClose = { showSettings = false },
+            )
+        }
+    }
+
+    appMenu?.let { (entry, bounds) ->
+        AppActionsSheet(
+            entry = entry,
+            bounds = bounds,
+            settings = settings,
+            iconSpec = iconSpec,
+            onDismiss = { appMenu = null },
+            onToggleFavorite = { viewModel.toggleFavorite(entry) },
+            onToggleHidden = { viewModel.toggleHidden(entry) },
+        )
+    }
+
+    if (showHomeMenu) {
+        HomeMenuSheet(
+            onDismiss = { showHomeMenu = false },
+            onManageWidgets = { showWidgetManager = true },
+            onOpenSettings = { showSettings = true },
+        )
+    }
+
+    if (showWidgetManager) {
+        WidgetManagerSheet(
+            widgets = settings.widgets,
+            controller = controller,
+            onAdd = { showWidgetPicker = true },
+            onRemove = { id -> controller.removeWidget(id) },
+            onResize = { id, height -> viewModel.settingsRepository.resizeWidget(id, height) },
+            onMove = { id, delta -> viewModel.settingsRepository.moveWidget(id, delta) },
+            onDismiss = { showWidgetManager = false },
+        )
+    }
+
+    if (showWidgetPicker) {
+        WidgetPickerSheet(
+            controller = controller,
+            onPick = { provider -> controller.requestWidget(provider) },
+            onDismiss = { showWidgetPicker = false },
+        )
+    }
+
+    // Back never walks off the home screen. Settings and the modal sheets each have their own
+    // handler and this one stands aside for them -- it is registered last, so an enabled handler
+    // here would win over theirs -- but at the root it stays enabled and does nothing, rather
+    // than letting the default finish the launcher and reveal whatever app was last in front.
+    val overlayOpen = appMenu != null || showHomeMenu || showWidgetManager || showWidgetPicker
+    BackHandler(enabled = !showSettings && !overlayOpen) {
+        if (drawerOpen) closeDrawer()
+    }
+}

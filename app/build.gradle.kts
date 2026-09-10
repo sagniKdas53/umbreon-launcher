@@ -1,0 +1,190 @@
+import com.android.build.api.artifact.SingleArtifact
+import java.util.Properties
+
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
+}
+
+/**
+ * Release signing is opt-in and never committed. Provide either a `keystore.properties`
+ * file in the repository root (git-ignored) or the matching environment variables:
+ *
+ *   storeFile=/absolute/path/umbreon.jks   ->  UMBREON_STORE_FILE
+ *   storePassword=...                      ->  UMBREON_STORE_PASSWORD
+ *   keyAlias=...                           ->  UMBREON_KEY_ALIAS
+ *   keyPassword=...                        ->  UMBREON_KEY_PASSWORD
+ *
+ * When nothing is configured the release build is simply left unsigned.
+ */
+val keystoreProperties = Properties().apply {
+    val file = rootProject.file("keystore.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+
+fun secret(key: String, env: String): String? =
+    keystoreProperties.getProperty(key)?.takeIf { it.isNotBlank() }
+        ?: System.getenv(env)?.takeIf { it.isNotBlank() }
+
+val releaseStoreFile = secret("storeFile", "UMBREON_STORE_FILE")
+
+android {
+    namespace = "io.github.sagnikdas53.umbreon"
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId = "io.github.sagnikdas53.umbreon"
+        minSdk = 26
+        targetSdk = 35
+        versionCode = 1
+        versionName = "1.0.0"
+
+        // No instrumentation runner, no test orchestrator: nothing ships that is not used.
+        vectorDrawables.useSupportLibrary = false
+    }
+
+    signingConfigs {
+        if (releaseStoreFile != null) {
+            create("release") {
+                storeFile = file(releaseStoreFile)
+                storePassword = secret("storePassword", "UMBREON_STORE_PASSWORD")
+                keyAlias = secret("keyAlias", "UMBREON_KEY_ALIAS")
+                keyPassword = secret("keyPassword", "UMBREON_KEY_PASSWORD")
+                enableV1Signing = false
+                enableV2Signing = true
+                enableV3Signing = true
+                enableV4Signing = false
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.findByName("release")
+        }
+        debug {
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+            isMinifyEnabled = false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = "17"
+        freeCompilerArgs += listOf("-Xjvm-default=all")
+    }
+
+    buildFeatures {
+        compose = true
+    }
+
+    // Keep the APK free of anything that is not code or resources we authored.
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+
+    packaging {
+        resources {
+            excludes += setOf(
+                "/META-INF/{AL2.0,LGPL2.1}",
+                "/META-INF/*.version",
+                "/META-INF/*.kotlin_module",
+                "DebugProbesKt.bin",
+                "kotlin-tooling-metadata.json",
+            )
+        }
+    }
+
+    lint {
+        warningsAsErrors = false
+        abortOnError = true
+        disable += setOf("MissingApplicationIcon")
+    }
+
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        unitTests.isReturnDefaultValues = true
+    }
+}
+
+dependencies {
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.kotlinx.coroutines.android)
+
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.compose.foundation)
+    implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.compose.ui)
+    implementation(libs.androidx.compose.ui.graphics)
+    implementation(libs.androidx.compose.ui.tooling.preview)
+    debugImplementation(libs.androidx.compose.ui.tooling)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
+}
+
+/**
+ * Hard guarantee that no dependency ever sneaks a network / advertising permission into the
+ * merged manifest. A launcher has no business talking to the internet, and this build fails
+ * loudly if that ever changes.
+ */
+abstract class VerifyNoNetworkPermissionTask : DefaultTask() {
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val mergedManifest: RegularFileProperty
+
+    @get:OutputFile
+    abstract val report: RegularFileProperty
+
+    @TaskAction
+    fun verify() {
+        val manifest = mergedManifest.get().asFile.readText()
+        val forbidden = listOf(
+            "android.permission.INTERNET",
+            "android.permission.ACCESS_NETWORK_STATE",
+            "android.permission.ACCESS_WIFI_STATE",
+            "com.google.android.gms.permission.AD_ID",
+        ).filter { it in manifest }
+
+        if (forbidden.isNotEmpty()) {
+            throw GradleException(
+                "Umbreon must stay offline, but the merged manifest requests: " +
+                    forbidden.joinToString() +
+                    ". Remove the dependency that pulled it in, or strip it with tools:node=\"remove\"."
+            )
+        }
+        report.get().asFile.writeText("No network or advertising permissions in merged manifest.\n")
+    }
+}
+
+val verifyNoNetworkPermission = tasks.register("verifyNoNetworkPermission") {
+    group = "verification"
+    description = "Fails if any variant's merged manifest requests network or advertising permissions."
+}
+
+androidComponents {
+    onVariants { variant ->
+        val name = variant.name.replaceFirstChar { it.uppercase() }
+        val task = tasks.register<VerifyNoNetworkPermissionTask>("verify${name}NoNetworkPermission") {
+            group = "verification"
+            mergedManifest.set(variant.artifacts.get(SingleArtifact.MERGED_MANIFEST))
+            report.set(layout.buildDirectory.file("reports/umbreon/${variant.name}-offline-check.txt"))
+        }
+        verifyNoNetworkPermission.configure { dependsOn(task) }
+    }
+}

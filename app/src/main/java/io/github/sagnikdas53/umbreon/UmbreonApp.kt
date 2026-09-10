@@ -1,0 +1,33 @@
+package io.github.sagnikdas53.umbreon
+
+import android.app.Application
+import io.github.sagnikdas53.umbreon.data.AppRepository
+import io.github.sagnikdas53.umbreon.data.IconCache
+import io.github.sagnikdas53.umbreon.data.SettingsRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+
+/**
+ * Owns the three long-lived singletons. There is no dependency-injection framework here on
+ * purpose: a launcher is a single screen with three collaborators, and every millisecond of
+ * cold start is visible to the user every time they press home.
+ */
+class UmbreonApp : Application() {
+
+    val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    val settings: SettingsRepository by lazy { SettingsRepository(this) }
+    val apps: AppRepository by lazy { AppRepository(this, scope) }
+    val icons: IconCache by lazy { IconCache(this) }
+
+    override fun onCreate() {
+        super.onCreate()
+        apps.start()
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        icons.onTrimMemory(level)
+    }
+}
