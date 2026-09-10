@@ -66,6 +66,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         settingsRepository.toggleFavorite(entry.key, settings.value.dockColumns)
     }
 
+    /** Dock capacity, which also trims pins that no longer fit. */
+    fun setDockColumns(count: Int) {
+        settingsRepository.setDockColumns(count)
+    }
+
     fun toggleHidden(entry: AppEntry) {
         settingsRepository.toggleHidden(entry.key)
     }

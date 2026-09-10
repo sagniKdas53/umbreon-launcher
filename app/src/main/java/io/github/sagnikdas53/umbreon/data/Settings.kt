@@ -126,6 +126,21 @@ class SettingsRepository(context: Context) {
         }
     }
 
+    /**
+     * Dock capacity and the pinned list are one setting, not two: shrinking the dock drops the
+     * pins that no longer fit, exactly as pinning past the limit already does.
+     *
+     * Without this the extra entries stay in [UmbreonSettings.favorites] where nothing shows
+     * them -- the dock renders only the first [UmbreonSettings.dockColumns] -- yet
+     * [UmbreonSettings.isFavorite] still counts them, so the app menu offers to unpin an app
+     * that is not on the dock, and enlarging the dock later brings it back unasked.
+     */
+    fun setDockColumns(count: Int) = update { settings ->
+        val columns = count.coerceIn(MIN_DOCK_COLUMNS, MAX_DOCK_COLUMNS)
+        // take, not takeLast: the dock shows the first of them, so this keeps what is on screen.
+        settings.copy(dockColumns = columns, favorites = settings.favorites.take(columns))
+    }
+
     fun toggleHidden(key: AppKey) = update { settings ->
         val id = key.serialize()
         if (id in settings.hidden) {
@@ -177,7 +192,8 @@ class SettingsRepository(context: Context) {
             drawerScrimAlpha = prefs.getInt(KEY_SCRIM, defaults.drawerScrimAlpha).coerceIn(0, 100),
             openKeyboardInDrawer = prefs.getBoolean(KEY_DRAWER_KEYBOARD, defaults.openKeyboardInDrawer),
             showDock = prefs.getBoolean(KEY_SHOW_DOCK, defaults.showDock),
-            dockColumns = prefs.getInt(KEY_DOCK_COLUMNS, defaults.dockColumns).coerceIn(3, 6),
+            dockColumns = prefs.getInt(KEY_DOCK_COLUMNS, defaults.dockColumns)
+                .coerceIn(MIN_DOCK_COLUMNS, MAX_DOCK_COLUMNS),
             showDockLabels = prefs.getBoolean(KEY_DOCK_LABELS, defaults.showDockLabels),
             showClock = prefs.getBoolean(KEY_SHOW_CLOCK, defaults.showClock),
             showDate = prefs.getBoolean(KEY_SHOW_DATE, defaults.showDate),
@@ -241,6 +257,8 @@ class SettingsRepository(context: Context) {
     fun importJson(text: String): Boolean = runCatching {
         val json = JSONObject(text)
         update { settings ->
+            val dockColumns = json.optInt("dockColumns", settings.dockColumns)
+                .coerceIn(MIN_DOCK_COLUMNS, MAX_DOCK_COLUMNS)
             settings.copy(
                 themeMode = json.readEnum("theme", settings.themeMode),
                 dynamicColor = json.optBoolean("dynamicColor", settings.dynamicColor),
@@ -252,14 +270,17 @@ class SettingsRepository(context: Context) {
                 drawerScrimAlpha = json.optInt("drawerScrimAlpha", settings.drawerScrimAlpha).coerceIn(0, 100),
                 openKeyboardInDrawer = json.optBoolean("openKeyboardInDrawer", settings.openKeyboardInDrawer),
                 showDock = json.optBoolean("showDock", settings.showDock),
-                dockColumns = json.optInt("dockColumns", settings.dockColumns).coerceIn(3, 6),
+                dockColumns = dockColumns,
                 showDockLabels = json.optBoolean("showDockLabels", settings.showDockLabels),
                 showClock = json.optBoolean("showClock", settings.showClock),
                 showDate = json.optBoolean("showDate", settings.showDate),
                 clockFormat = json.readEnum("clockFormat", settings.clockFormat),
-                // A present but empty array is a real value: a backup taken with nothing
-                // pinned has to be able to clear the favorites it is restored over.
-                favorites = json.optJSONArray("favorites")?.toStringList() ?: settings.favorites,
+                // A present but empty array is a real value: a backup taken with nothing pinned
+                // has to be able to clear the favorites it is restored over. Trimmed to the
+                // imported dock size for the same reason as setDockColumns -- neither a backup
+                // nor a hand-edited file may restore more pins than the dock will show.
+                favorites = (json.optJSONArray("favorites")?.toStringList() ?: settings.favorites)
+                    .take(dockColumns),
                 hidden = json.optJSONArray("hidden")?.toStringList()?.toSet() ?: settings.hidden,
             )
         }
@@ -267,6 +288,8 @@ class SettingsRepository(context: Context) {
     }.getOrDefault(false)
 
     private companion object {
+        const val MIN_DOCK_COLUMNS = 3
+        const val MAX_DOCK_COLUMNS = 6
         const val FILE_NAME = "umbreon_settings"
         const val DEVICE_FILE_NAME = "umbreon_device"
         const val KEY_THEME = "theme_mode"

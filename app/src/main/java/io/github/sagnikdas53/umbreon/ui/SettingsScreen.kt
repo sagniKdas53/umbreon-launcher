@@ -236,7 +236,7 @@ private fun SettingsList(
                 title = "Dock size",
                 value = settings.dockColumns,
                 range = 3..6,
-                onValueChange = { value -> viewModel.update { it.copy(dockColumns = value) } },
+                onValueChange = { value -> viewModel.setDockColumns(value) },
                 format = { "$it apps" },
             )
         }
