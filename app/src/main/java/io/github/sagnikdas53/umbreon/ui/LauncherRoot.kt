@@ -1,6 +1,9 @@
 package io.github.sagnikdas53.umbreon.ui
 
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.BottomSheetDefaults
@@ -69,6 +72,35 @@ fun LauncherRoot(
     var showWidgetManager by remember { mutableStateOf(false) }
     var showWidgetPicker by remember { mutableStateOf(false) }
     var appMenu by remember { mutableStateOf<Pair<AppEntry, AndroidRect?>?>(null) }
+
+    // The settings file pickers are registered here rather than inside SettingsScreen so they
+    // exist whether or not settings is on screen. A document picker can outlive this process, and
+    // on the way back a result reaches only a launcher that has re-registered under the same key;
+    // one that lives inside a screen the user is no longer on never gets that chance, so the
+    // export or restore would end in silence.
+    val exportSettings = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val ok = runCatching {
+            // A provider that hands back no stream has written nothing. Letting the safe call
+            // swallow that would report a backup the user does not actually have.
+            val stream = checkNotNull(context.contentResolver.openOutputStream(uri))
+            stream.use { it.write(viewModel.settingsRepository.exportJson().toByteArray()) }
+        }.isSuccess
+        Toast.makeText(context, if (ok) "Settings exported" else "Export failed", Toast.LENGTH_SHORT).show()
+    }
+
+    val importSettings = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val text = runCatching {
+            context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+        }.getOrNull()
+        val ok = text != null && viewModel.settingsRepository.importJson(text)
+        Toast.makeText(context, if (ok) "Settings restored" else "Could not read that file", Toast.LENGTH_SHORT).show()
+    }
 
     val drawerOpen = sheetState.targetValue == SheetValue.Expanded
 
@@ -188,6 +220,10 @@ fun LauncherRoot(
                 settings = settings,
                 hiddenApps = hiddenApps,
                 onManageWidgets = { showWidgetManager = true },
+                onExportSettings = { exportSettings.launch("umbreon-settings.json") },
+                onRestoreSettings = {
+                    importSettings.launch(arrayOf("application/json", "text/plain", "*/*"))
+                },
                 onClose = { showSettings = false },
             )
         }

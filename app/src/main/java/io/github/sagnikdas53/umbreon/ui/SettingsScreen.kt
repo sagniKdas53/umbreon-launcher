@@ -1,10 +1,7 @@
 package io.github.sagnikdas53.umbreon.ui
 
 import android.os.Build
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -48,6 +45,8 @@ fun SettingsScreen(
     settings: UmbreonSettings,
     hiddenApps: List<AppEntry>,
     onManageWidgets: () -> Unit,
+    onExportSettings: () -> Unit,
+    onRestoreSettings: () -> Unit,
     onClose: () -> Unit,
 ) {
     var page by remember { mutableStateOf(SettingsPage.Root) }
@@ -81,6 +80,8 @@ fun SettingsScreen(
                     settings = settings,
                     hiddenCount = hiddenApps.size,
                     onManageWidgets = onManageWidgets,
+                    onExportSettings = onExportSettings,
+                    onRestoreSettings = onRestoreSettings,
                     onOpenHidden = { page = SettingsPage.HiddenApps },
                     onOpenAbout = { page = SettingsPage.About },
                 )
@@ -118,35 +119,13 @@ private fun SettingsList(
     settings: UmbreonSettings,
     hiddenCount: Int,
     onManageWidgets: () -> Unit,
+    onExportSettings: () -> Unit,
+    onRestoreSettings: () -> Unit,
     onOpenHidden: () -> Unit,
     onOpenAbout: () -> Unit,
 ) {
     val context = LocalContext.current
     val version = rememberVersionName()
-
-    val exportLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/json")
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        val ok = runCatching {
-            // A provider that hands back no stream has written nothing. Letting the safe call
-            // swallow that would report a backup the user does not actually have.
-            val stream = checkNotNull(context.contentResolver.openOutputStream(uri))
-            stream.use { it.write(viewModel.settingsRepository.exportJson().toByteArray()) }
-        }.isSuccess
-        Toast.makeText(context, if (ok) "Settings exported" else "Export failed", Toast.LENGTH_SHORT).show()
-    }
-
-    val importLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        val text = runCatching {
-            context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-        }.getOrNull()
-        val ok = text != null && viewModel.settingsRepository.importJson(text)
-        Toast.makeText(context, if (ok) "Settings restored" else "Could not read that file", Toast.LENGTH_SHORT).show()
-    }
 
     LazyColumn(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
         item { SectionHeader("Look") }
@@ -339,13 +318,13 @@ private fun SettingsList(
             NavigationRow(
                 title = "Back up settings",
                 subtitle = "Write a JSON file you can restore later",
-                onClick = { exportLauncher.launch("umbreon-settings.json") },
+                onClick = onExportSettings,
             )
         }
         item {
             NavigationRow(
                 title = "Restore settings",
-                onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                onClick = onRestoreSettings,
             )
         }
         item {
