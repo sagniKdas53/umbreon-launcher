@@ -20,7 +20,7 @@ class UmbreonApp : Application() {
     val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     val settings: SettingsRepository by lazy { SettingsRepository(this) }
-    val apps: AppRepository by lazy { AppRepository(this, scope) }
+    val apps: AppRepository by lazy { AppRepository(this, scope, iconPacks) }
     val iconPacks: IconPacks by lazy { IconPacks(this) }
     val icons: IconCache by lazy { IconCache(this, iconPacks) }
     val usage: UsageStore by lazy { UsageStore(this) }
