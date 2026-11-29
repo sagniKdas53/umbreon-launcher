@@ -25,6 +25,32 @@ class SearchExtrasTest {
     }
 
     @Test
+    fun `calculator applies powers before a leading minus`() {
+        assertEquals("-4", Calculator.evaluate("-2^2"))
+        assertEquals("4", Calculator.evaluate("(-2)^2"))
+        assertEquals("0.25", Calculator.evaluate("2^-2"))
+        assertEquals("-8", Calculator.evaluate("2*-2^2"))
+        assertEquals("512", Calculator.evaluate("2^3^2"))
+    }
+
+    @Test
+    fun `calculator keeps huge results short`() {
+        val big = Calculator.evaluate("(10^999)^999")!!
+        assertTrue(big, big.length < 40)
+        assertEquals("1E+998001", big)
+        val nested = Calculator.evaluate("((10^999)^999)^999")
+        assertTrue(nested == null || nested.length < 40)
+    }
+
+    @Test
+    fun `usage scores are all decayed to the same moment`() {
+        val day = 86_400_000L
+        val decayed = UsageStore.decayAll(mapOf("a" to (10.0 to 0L), "b" to (3.0 to 28 * day)), 28 * day)
+        assertEquals(2.5, decayed.getValue("a"), 1e-9)
+        assertEquals(3.0, decayed.getValue("b"), 1e-9)
+    }
+
+    @Test
     fun `calculator ignores things that are not sums`() {
         assertNull(Calculator.evaluate("maps"))
         assertNull(Calculator.evaluate("42"))
