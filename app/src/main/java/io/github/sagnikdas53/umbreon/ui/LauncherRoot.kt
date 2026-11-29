@@ -215,8 +215,12 @@ fun LauncherRoot(
     // Closes whatever is open. Returns whether anything was.
     suspend fun returnHome(): Boolean {
         val anythingOpen = showSettings || showHomeMenu || showWidgetManager || showWidgetPicker ||
-            appMenu != null || sheetState.currentValue == SheetValue.Expanded || query.isNotEmpty()
+            appMenu != null || openFolder != null || folderMenu != null || addingToFolder != null ||
+            sheetState.currentValue == SheetValue.Expanded || query.isNotEmpty()
         showSettings = false
+        openFolder = null
+        folderMenu = null
+        addingToFolder = null
         showHomeMenu = false
         showWidgetManager = false
         showWidgetPicker = false

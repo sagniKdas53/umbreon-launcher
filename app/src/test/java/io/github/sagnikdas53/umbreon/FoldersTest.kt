@@ -1,11 +1,22 @@
 package io.github.sagnikdas53.umbreon
 
 import io.github.sagnikdas53.umbreon.data.Folder
+import io.github.sagnikdas53.umbreon.data.UmbreonSettings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 class FoldersTest {
+
+    @Test
+    fun `folders off the dock are dropped and hidden apps leave folders`() {
+        val settings = UmbreonSettings(
+            favorites = listOf(Folder.dockId("on")),
+            hidden = setOf("b"),
+            folders = mapOf("on" to Folder("On", listOf("a", "b")), "off" to Folder("Off", listOf("c"))),
+        ).withConsistentFolders()
+        assertEquals(mapOf("on" to Folder("On", listOf("a"))), settings.folders)
+    }
 
     @Test
     fun `folders round trip through json`() {
