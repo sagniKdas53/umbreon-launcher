@@ -172,6 +172,7 @@ fun AppDrawer(
                     keyboard?.hide()
                     when {
                         apps.isNotEmpty() -> onAppClick(apps.first(), AndroidRect())
+                        shortcutResults.isNotEmpty() -> onShortcutClick(shortcutResults.first())
                         extras.contacts.isNotEmpty() -> openContact(extras.contacts.first())
                         extras.settings.isNotEmpty() -> openSettingsPage(extras.settings.first())
                     }
@@ -346,8 +347,8 @@ private fun ShortcutRow(
 ) {
     val cache = LocalIconCache.current
     val sizePx = with(androidx.compose.ui.platform.LocalDensity.current) { 40.dp.toPx().toInt() }
-    var icon by remember(shortcut.pin) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
-    LaunchedEffect(shortcut.pin) { icon = cache.loadShortcut(shortcut.info, sizePx) }
+    var icon by remember(shortcut.pin, shortcut.revision) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    LaunchedEffect(shortcut.pin, shortcut.revision) { icon = cache.loadShortcut(shortcut.info, sizePx) }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
