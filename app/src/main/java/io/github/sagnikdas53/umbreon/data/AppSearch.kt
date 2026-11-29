@@ -28,31 +28,44 @@ object AppSearch {
             .trim()
 
     /**
+     * A label with everything [score] needs worked out in advance. Ranking calls [score] for every
+     * app on every keystroke, so the normalisation, word split and initials are done once per app.
+     */
+    class Prepared(val label: String, packageName: String = "") {
+        val normalized: String = normalize(label)
+        val words: List<String> = normalized.split(separators).filter { it.isNotEmpty() }
+        val initials: String =
+            if (words.size > 1) words.joinToString("") { it.first().toString() } else ""
+        val normalizedPackage: String = if (packageName.isEmpty()) "" else normalize(packageName)
+    }
+
+    /**
      * Scores [label] against an already-normalized [query].
      *
      * The tiers, best first: exact title, title prefix, word prefix, initials ("gm" -> Google
      * Maps), substring, then a loose subsequence so typos and skipped letters still land.
      */
-    fun score(label: String, query: String, packageName: String = ""): Int {
+    fun score(label: String, query: String, packageName: String = ""): Int =
+        score(Prepared(label, packageName), query)
+
+    fun score(prepared: Prepared, query: String): Int {
         if (query.isEmpty()) return 0
-        val target = normalize(label)
+        val target = prepared.normalized
         if (target.isEmpty()) return NO_MATCH
 
         if (target == query) return 10_000
         if (target.startsWith(query)) return 9_000 - (target.length - query.length).coerceAtMost(500)
 
-        val words = target.split(separators).filter { it.isNotEmpty() }
-        if (words.any { it.startsWith(query) }) return 8_000 - (target.length - query.length).coerceAtMost(500)
-
-        if (words.size > 1) {
-            val initials = words.joinToString("") { it.first().toString() }
-            if (initials.startsWith(query)) return 7_000
+        if (prepared.words.any { it.startsWith(query) }) {
+            return 8_000 - (target.length - query.length).coerceAtMost(500)
         }
+
+        if (prepared.initials.startsWith(query)) return 7_000
 
         val index = target.indexOf(query)
         if (index >= 0) return 6_000 - index * 10
 
-        if (packageName.isNotEmpty() && normalize(packageName).contains(query)) return 3_000
+        if (prepared.normalizedPackage.contains(query) && prepared.normalizedPackage.isNotEmpty()) return 3_000
 
         return subsequenceScore(target, query)
     }
@@ -86,16 +99,19 @@ object AppSearch {
         rawQuery: String,
         labelOf: (T) -> String,
         packageOf: (T) -> String = { "" },
-    ): List<T> {
+    ): List<T> = rankPrepared(items, rawQuery) { Prepared(labelOf(it), packageOf(it)) }
+
+    /** As [rank], for items that carry their own [Prepared] keys. */
+    fun <T> rankPrepared(items: List<T>, rawQuery: String, keyOf: (T) -> Prepared): List<T> {
         val query = normalize(rawQuery)
         if (query.isEmpty()) return items
         return items.asSequence()
-            .map { it to score(labelOf(it), query, packageOf(it)) }
-            .filter { it.second != NO_MATCH }
+            .map { item -> keyOf(item).let { key -> Triple(item, key, score(key, query)) } }
+            .filter { it.third != NO_MATCH }
             .sortedWith(
-                compareByDescending<Pair<T, Int>> { it.second }
-                    .thenBy { labelOf(it.first).length }
-                    .thenBy { labelOf(it.first) }
+                compareByDescending<Triple<T, Prepared, Int>> { it.third }
+                    .thenBy { it.second.label.length }
+                    .thenBy { it.second.label }
             )
             .map { it.first }
             .toList()

@@ -22,7 +22,10 @@ data class AppKey(
     val className: String,
     val userSerial: Long,
 ) {
-    fun serialize(): String = "$packageName/$className/$userSerial"
+    /** Built once, since hidden and pinned lookups compare it for every app on every change. */
+    private val serialized: String = "$packageName/$className/$userSerial"
+
+    fun serialize(): String = serialized
 
     companion object {
         fun deserialize(value: String): AppKey? {
@@ -55,6 +58,11 @@ class AppEntry(
 ) {
     val componentName: ComponentName get() = info.componentName
     val packageName: String get() = key.packageName
+
+    /** Normalised search keys, computed once per entry rather than on every keystroke. */
+    val searchKey: AppSearch.Prepared by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        AppSearch.Prepared(label, key.packageName)
+    }
 
     override fun equals(other: Any?): Boolean =
         other is AppEntry && other.key == key && other.label == label && other.version == version

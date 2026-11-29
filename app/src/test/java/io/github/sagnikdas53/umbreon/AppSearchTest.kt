@@ -100,4 +100,15 @@ class AppSearchTest {
         val ranked = AppSearch.rank(listOf("Settings", "Set"), "set", { it })
         assertEquals("Set", ranked.first())
     }
+
+    @Test
+    fun `prepared keys rank exactly like raw labels`() {
+        val labels = listOf("Google Maps", "Gmail", "Calendar", "Contacts List", "Pokédex", "Set", "Settings")
+        for (query in listOf("gm", "cal", "pokedex", "set", "ma", "clndr", "")) {
+            assertEquals(
+                AppSearch.rank(labels, query, { it }),
+                AppSearch.rankPrepared(labels, query) { AppSearch.Prepared(it) },
+            )
+        }
+    }
 }

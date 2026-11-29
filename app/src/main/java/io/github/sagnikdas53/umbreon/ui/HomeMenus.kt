@@ -18,7 +18,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Settings
@@ -74,7 +73,7 @@ fun HomeMenuSheet(
             )
             SheetRow(
                 label = stringResource(R.string.wallpaper),
-                icon = Icons.Default.Home,
+                icon = UmbreonIcons.Wallpaper,
                 onClick = {
                     LauncherActions.openWallpaperPicker(context)
                     onDismiss()

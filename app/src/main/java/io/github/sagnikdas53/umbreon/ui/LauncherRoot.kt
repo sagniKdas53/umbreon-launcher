@@ -16,12 +16,17 @@ import androidx.compose.material3.rememberStandardBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
@@ -54,6 +59,8 @@ fun LauncherRoot(
     val context = LocalContext.current
     val view = LocalView.current
     val scope = rememberCoroutineScope()
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
 
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val favorites by viewModel.favorites.collectAsStateWithLifecycle()
@@ -116,6 +123,15 @@ fun LauncherRoot(
     }
 
     val drawerOpen = sheetState.targetValue == SheetValue.Expanded
+    var rootHeight by remember { mutableIntStateOf(0) }
+
+    // How much of the home layer to draw: 1 with the drawer closed, 0 once it covers the screen.
+    // Read only inside graphicsLayer, so dragging the drawer redraws without recomposing home.
+    fun homeAlpha(): Float {
+        if (rootHeight <= 0) return 1f
+        val offset = runCatching { sheetState.requireOffset() }.getOrNull() ?: return 1f
+        return (offset / rootHeight).coerceIn(0f, 1f)
+    }
 
     fun closeDrawer() {
         scope.launch { sheetState.partialExpand() }
@@ -165,10 +181,16 @@ fun LauncherRoot(
         }
     }
 
-    // A closed drawer should never come back still holding the last search.
+    // A closed drawer should never come back still holding the last search, nor a focused
+    // search box: focus left behind shows a blinking cursor on the next open and lets the keyboard
+    // pop up on its own.
     LaunchedEffect(sheetState) {
         snapshotFlow { sheetState.currentValue }.collect { value ->
-            if (value != SheetValue.Expanded) viewModel.clearQuery()
+            if (value != SheetValue.Expanded) {
+                viewModel.clearQuery()
+                focusManager.clearFocus(force = true)
+                keyboard?.hide()
+            }
         }
     }
 
@@ -183,7 +205,7 @@ fun LauncherRoot(
         controllerCompat.isAppearanceLightNavigationBars = lightIcons
     }
 
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().onSizeChanged { rootHeight = it.height }) {
         BottomSheetScaffold(
             scaffoldState = scaffoldState,
             sheetPeekHeight = 0.dp,
@@ -213,6 +235,7 @@ fun LauncherRoot(
             },
         ) {
             HomeScreen(
+                modifier = Modifier.graphicsLayer { alpha = homeAlpha() },
                 settings = settings,
                 favorites = favorites,
                 iconSpec = iconSpec,

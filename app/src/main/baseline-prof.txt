@@ -1,0 +1,6 @@
+# Umbreon's own startup and drawer paths, compiled ahead of time on install instead of being
+# interpreted and JIT-compiled on the first launches. The Compose and AndroidX libraries ship
+# their own profiles, which profileinstaller (already on the classpath through Compose) installs
+# alongside this one. No device is needed to apply it and nothing is sent anywhere.
+HSPLio/github/sagnikdas53/umbreon/**->**(**)**
+Lio/github/sagnikdas53/umbreon/**;

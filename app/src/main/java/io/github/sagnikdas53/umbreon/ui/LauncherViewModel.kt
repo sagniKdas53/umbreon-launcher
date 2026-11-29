@@ -8,11 +8,13 @@ import io.github.sagnikdas53.umbreon.data.AppEntry
 import io.github.sagnikdas53.umbreon.data.AppSearch
 import io.github.sagnikdas53.umbreon.data.SettingsRepository
 import io.github.sagnikdas53.umbreon.data.UmbreonSettings
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 
 /**
@@ -39,8 +41,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     val searchResults: StateFlow<List<AppEntry>> =
         combine(drawerApps, _query) { apps, query ->
-            AppSearch.rank(apps, query, { it.label }, { it.packageName })
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+            AppSearch.rankPrepared(apps, query) { it.searchKey }
+        }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** Dock contents, in the order the user pinned them, skipping apps that are gone. */
     val favorites: StateFlow<List<AppEntry>> =
