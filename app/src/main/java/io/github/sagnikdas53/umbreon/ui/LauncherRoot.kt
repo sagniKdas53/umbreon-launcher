@@ -139,9 +139,10 @@ fun LauncherRoot(
         scope.launch {
             // A folder that already holds a backup is most likely one being restored from, on a
             // new phone or after a reinstall. Never overwrite it here: offer restore instead.
+            // setFolder() already paused automatic writes; a first backup here resumes them.
             val message = withContext(Dispatchers.IO) {
                 when {
-                    backup.hasBackup() -> "Found a backup in that folder. Tap Restore to load it, or Back up now to replace it."
+                    backup.hasBackup() -> "Found a backup in that folder. Tap Restore to load it, or Back up now to replace it. Automatic backups wait until then."
                     backup.backupNow() -> "Backed up to the chosen folder"
                     else -> "Could not write to that folder"
                 }

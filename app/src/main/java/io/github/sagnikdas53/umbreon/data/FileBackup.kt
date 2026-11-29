@@ -36,6 +36,15 @@ class FileBackup(context: Context, private val settings: SettingsRepository) {
     private val _auto = MutableStateFlow(prefs.getBoolean(KEY_AUTO, false))
     val auto: StateFlow<Boolean> = _auto.asStateFlow()
 
+    /**
+     * True from the moment a folder is chosen until this device has written to it or restored from
+     * it. Automatic writes are suspended meanwhile, so a backup already in a newly chosen folder
+     * (one being restored on a new phone) is never replaced by a pending or later settings change
+     * before the person taps Restore or Back up now.
+     */
+    @Volatile
+    private var held = prefs.getBoolean(KEY_HELD, false)
+
     private val _lastBackup = MutableStateFlow(prefs.getLong(KEY_LAST, 0L))
     val lastBackup: StateFlow<Long> = _lastBackup.asStateFlow()
 
@@ -45,7 +54,7 @@ class FileBackup(context: Context, private val settings: SettingsRepository) {
         settings.state
             .drop(1)
             .debounce(AUTO_DELAY_MS)
-            .onEach { if (_auto.value && _folder.value != null) withContext(Dispatchers.IO) { backupNow() } }
+            .onEach { if (_auto.value && _folder.value != null) withContext(Dispatchers.IO) { backupNow(automatic = true) } }
             .launchIn(scope)
     }
 
@@ -65,8 +74,11 @@ class FileBackup(context: Context, private val settings: SettingsRepository) {
                 )
             }
         }
-        prefs.edit().putString(KEY_FOLDER, uri.toString()).apply()
-        _folder.value = uri
+        synchronized(lock) {
+            setHeld(true)
+            prefs.edit().putString(KEY_FOLDER, uri.toString()).apply()
+            _folder.value = uri
+        }
     }
 
     fun setAuto(enabled: Boolean) {
@@ -89,8 +101,9 @@ class FileBackup(context: Context, private val settings: SettingsRepository) {
      * are deleted only after this attempt has succeeded, so a recovery copy survives until a newer
      * complete copy exists. Writes are serialised, so an automatic backup and "Back up now" cannot interleave.
      */
-    fun backupNow(): Boolean = synchronized(lock) {
+    fun backupNow(automatic: Boolean = false): Boolean = synchronized(lock) {
         val tree = _folder.value ?: return false
+        if (automatic && held) return false
         val resolver = appContext.contentResolver
         val ok = runCatching {
             val text = settings.exportJson().toByteArray()
@@ -120,6 +133,7 @@ class FileBackup(context: Context, private val settings: SettingsRepository) {
             for ((_, uri) in earlier) runCatching { DocumentsContract.deleteDocument(resolver, uri) }
         }.isSuccess
         if (ok) {
+            setHeld(false)
             val now = System.currentTimeMillis()
             prefs.edit().putLong(KEY_LAST, now).apply()
             _lastBackup.value = now
@@ -134,12 +148,20 @@ class FileBackup(context: Context, private val settings: SettingsRepository) {
      */
     fun restoreFromFolder(): Boolean = synchronized(lock) {
         val tree = _folder.value ?: return false
-        (listOfNotNull(findFile(tree, FILE_NAME)) + recoveryCopies(tree).map { it.second }).any { file ->
+        val restored = (listOfNotNull(findFile(tree, FILE_NAME)) + recoveryCopies(tree).map { it.second }).any { file ->
             val text = runCatching {
                 appContext.contentResolver.openInputStream(file)?.bufferedReader()?.use { it.readText() }
             }.getOrNull()
             text != null && settings.importJson(text)
         }
+        // The folder's contents now match this device, so automatic backups may resume.
+        if (restored) setHeld(false)
+        restored
+    }
+
+    private fun setHeld(value: Boolean) {
+        held = value
+        prefs.edit().putBoolean(KEY_HELD, value).apply()
     }
 
     private fun findFile(tree: Uri, name: String): Uri? = children(tree).firstOrNull { it.first == name }?.second
@@ -186,6 +208,7 @@ class FileBackup(context: Context, private val settings: SettingsRepository) {
             name.removePrefix("$TEMP_PREFIX-").removeSuffix(".json").toLongOrNull() ?: 0L
         private const val KEY_FOLDER = "folder"
         private const val KEY_AUTO = "auto"
+        private const val KEY_HELD = "held"
         private const val KEY_LAST = "last"
         private const val AUTO_DELAY_MS = 5_000L
     }
