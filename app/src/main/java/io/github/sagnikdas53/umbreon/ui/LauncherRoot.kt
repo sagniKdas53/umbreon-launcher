@@ -439,7 +439,8 @@ fun LauncherRoot(
     addingToFolder?.let { entry ->
         AddToFolderDialog(
             folders = settings.folders.filterKeys { Folder.dockId(it) in settings.favorites },
-            dockFull = settings.favorites.size >= settings.dockColumns,
+            // Matches addToFolder, which frees the app's own dock slot before checking for room.
+            dockFull = (settings.favorites - entry.key.serialize()).size >= settings.dockColumns,
             onPick = { id, name -> viewModel.addToFolder(entry, id, name) },
             onDismiss = { addingToFolder = null },
         )

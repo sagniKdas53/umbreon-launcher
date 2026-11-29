@@ -26,8 +26,13 @@ data class PinnedShortcut(val packageName: String, val id: String, val userSeria
 @Immutable
 class LiveShortcut(val pin: PinnedShortcut, val info: ShortcutInfo, val label: String) {
     internal val searchKey = AppSearch.Prepared(label)
-    override fun equals(other: Any?) = other is LiveShortcut && other.pin == pin && other.label == label
-    override fun hashCode() = pin.hashCode() * 31 + label.hashCode()
+
+    /** Changes whenever the source app updates the shortcut, including only its icon. */
+    val revision: Long = runCatching { info.lastChangedTimestamp }.getOrDefault(0L)
+
+    override fun equals(other: Any?) =
+        other is LiveShortcut && other.pin == pin && other.label == label && other.revision == revision
+    override fun hashCode() = (pin.hashCode() * 31 + label.hashCode()) * 31 + revision.hashCode()
 }
 
 object PinnedShortcuts {
