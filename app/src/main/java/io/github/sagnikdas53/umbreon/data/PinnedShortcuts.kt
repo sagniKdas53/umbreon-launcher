@@ -3,7 +3,6 @@ package io.github.sagnikdas53.umbreon.data
 import android.content.Context
 import android.content.pm.LauncherApps
 import android.content.pm.ShortcutInfo
-import android.os.Process
 import android.os.UserManager
 import androidx.compose.runtime.Immutable
 
@@ -45,7 +44,9 @@ object PinnedShortcuts {
         val users = context.getSystemService(UserManager::class.java)
         val results = ArrayList<LiveShortcut>()
         for ((key, group) in pins.groupBy { it.packageName to it.userSerial }) {
-            val user = runCatching { users?.getUserForSerialNumber(key.second) }.getOrNull() ?: Process.myUserHandle()
+            // A pin whose profile is gone (work profile removed, or a serial from another device)
+            // is skipped rather than looked up in the personal profile, where it means nothing.
+            val user = runCatching { users?.getUserForSerialNumber(key.second) }.getOrNull() ?: continue
             val query = LauncherApps.ShortcutQuery()
                 .setPackage(key.first)
                 .setShortcutIds(group.map { it.id })
@@ -64,7 +65,7 @@ object PinnedShortcuts {
     fun unpin(context: Context, pin: PinnedShortcut, remaining: List<PinnedShortcut>) {
         val launcherApps = context.getSystemService(LauncherApps::class.java) ?: return
         val users = context.getSystemService(UserManager::class.java)
-        val user = runCatching { users?.getUserForSerialNumber(pin.userSerial) }.getOrNull() ?: Process.myUserHandle()
+        val user = runCatching { users?.getUserForSerialNumber(pin.userSerial) }.getOrNull() ?: return
         val keep = remaining.filter { it.packageName == pin.packageName && it.userSerial == pin.userSerial }.map { it.id }
         runCatching { launcherApps.pinShortcuts(pin.packageName, keep, user) }
     }
