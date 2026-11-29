@@ -166,6 +166,18 @@ class SettingsRepository(context: Context) {
         get() = devicePrefs.getInt(KEY_PENDING_WIDGET, AppWidgetManager.INVALID_APPWIDGET_ID)
         set(value) = writePendingWidgetId(value)
 
+    /**
+     * The widget id an "add to home screen" request from another app is waiting to bind, kept apart
+     * from [pendingWidgetId] so the two flows never release each other's id, and persisted so the
+     * home screen's orphan cleanup leaves it alone while the system's bind dialog is up.
+     */
+    var pendingPinWidgetId: Int
+        get() = devicePrefs.getInt(KEY_PENDING_PIN_WIDGET, AppWidgetManager.INVALID_APPWIDGET_ID)
+        @SuppressLint("ApplySharedPref")
+        set(value) {
+            devicePrefs.edit().putInt(KEY_PENDING_PIN_WIDGET, value).commit()
+        }
+
     @SuppressLint("ApplySharedPref")
     private fun writePendingWidgetId(value: Int) {
         devicePrefs.edit().putInt(KEY_PENDING_WIDGET, value).commit()
@@ -525,6 +537,7 @@ class SettingsRepository(context: Context) {
         const val KEY_HIDDEN = "hidden"
         const val KEY_WIDGETS = "widgets"
         const val KEY_PENDING_WIDGET = "pending_widget"
+        const val KEY_PENDING_PIN_WIDGET = "pending_pin_widget_id"
     }
 }
 

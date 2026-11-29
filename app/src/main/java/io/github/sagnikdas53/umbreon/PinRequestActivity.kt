@@ -84,6 +84,14 @@ class PinRequestActivity : ComponentActivity() {
                         } else {
                             // Not yet allowed to bind widgets: ask through the system's own dialog,
                             // and only accept the request once the person agrees.
+                            // Recorded before the dialog opens, so the home screen's orphan
+                            // cleanup keeps this id while the person decides. An id stranded by an
+                            // earlier request that never came back is released here.
+                            val stale = app.settings.pendingPinWidgetId
+                            if (stale != AppWidgetManager.INVALID_APPWIDGET_ID && stale != id) {
+                                runCatching { host.deleteAppWidgetId(stale) }
+                            }
+                            app.settings.pendingPinWidgetId = id
                             pendingWidgetId = id
                             val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_BIND)
                                 .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
@@ -150,6 +158,7 @@ class PinRequestActivity : ComponentActivity() {
         ) {
             pendingWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
             acceptWidget(request, provider, id)
+            clearPinPending(id)
         } else {
             releasePending()
         }
@@ -178,7 +187,14 @@ class PinRequestActivity : ComponentActivity() {
         pendingWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
         if (id != AppWidgetManager.INVALID_APPWIDGET_ID) {
             runCatching { AppWidgetHost(this, WidgetHostController.HOST_ID).deleteAppWidgetId(id) }
+            clearPinPending(id)
         }
+    }
+
+    /** Hands [id] back to the normal cleanup, once it is either a committed widget or deleted. */
+    private fun clearPinPending(id: Int) {
+        val settings = (application as UmbreonApp).settings
+        if (settings.pendingPinWidgetId == id) settings.pendingPinWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
     }
 
     private companion object {
