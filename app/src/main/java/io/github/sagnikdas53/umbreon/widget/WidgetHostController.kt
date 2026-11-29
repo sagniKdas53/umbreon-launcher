@@ -263,7 +263,7 @@ class WidgetHostController(
         }
     }
 
-    private companion object {
+    internal companion object {
         // Arbitrary but stable: changing it would orphan every widget the user has added.
         const val HOST_ID = 0x554D
         const val REQUEST_BIND = 0x5700

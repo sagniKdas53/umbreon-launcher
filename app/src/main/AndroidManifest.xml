@@ -83,6 +83,20 @@
             </intent-filter>
         </activity>
 
+        <!-- "Add to home screen" from other apps: shortcuts and widgets. -->
+        <activity
+            android:name=".PinRequestActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Umbreon.Dialog">
+            <intent-filter>
+                <action android:name="android.content.pm.action.CONFIRM_PIN_SHORTCUT" />
+                <action android:name="android.content.pm.action.CONFIRM_PIN_APPWIDGET" />
+            </intent-filter>
+        </activity>
+
         <!--
           Optional notification listener for unread badges. Runs only after the person grants
           notification access, and unbinds itself when badges are off in Umbreon.

@@ -85,6 +85,8 @@ data class UmbreonSettings(
     val showDockHint: Boolean = true,
     val dockBackgroundAlpha: Int = 0,
     val markNewApps: Boolean = true,
+    /** Shortcuts other apps pinned to Umbreon, as [PinnedShortcut.serialize] strings. */
+    val pinnedShortcuts: List<String> = emptyList(),
     val showDock: Boolean = true,
     val dockColumns: Int = 5,
     val showDockLabels: Boolean = false,
@@ -292,6 +294,7 @@ class SettingsRepository(context: Context) {
             showDockHint = prefs.getBoolean(KEY_DOCK_HINT, defaults.showDockHint),
             dockBackgroundAlpha = prefs.getInt(KEY_DOCK_ALPHA, defaults.dockBackgroundAlpha).coerceIn(0, 100),
             markNewApps = prefs.getBoolean(KEY_MARK_NEW, defaults.markNewApps),
+            pinnedShortcuts = prefs.getString(KEY_PINNED_SHORTCUTS, null).orEmpty().split('\n').filter { it.isNotBlank() },
             showDock = prefs.getBoolean(KEY_SHOW_DOCK, defaults.showDock),
             dockColumns = prefs.getInt(KEY_DOCK_COLUMNS, defaults.dockColumns)
                 .coerceIn(MIN_DOCK_COLUMNS, MAX_DOCK_COLUMNS),
@@ -340,6 +343,7 @@ class SettingsRepository(context: Context) {
             putBoolean(KEY_DOCK_HINT, settings.showDockHint)
             putInt(KEY_DOCK_ALPHA, settings.dockBackgroundAlpha)
             putBoolean(KEY_MARK_NEW, settings.markNewApps)
+            putString(KEY_PINNED_SHORTCUTS, settings.pinnedShortcuts.joinToString("\n"))
             putBoolean(KEY_SHOW_DOCK, settings.showDock)
             putInt(KEY_DOCK_COLUMNS, settings.dockColumns)
             putBoolean(KEY_DOCK_LABELS, settings.showDockLabels)
@@ -489,6 +493,7 @@ class SettingsRepository(context: Context) {
         const val KEY_DOCK_HINT = "dock_hint"
         const val KEY_DOCK_ALPHA = "dock_alpha"
         const val KEY_MARK_NEW = "mark_new"
+        const val KEY_PINNED_SHORTCUTS = "pinned_shortcuts"
         const val KEY_BADGE_STYLE = "badge_style"
         const val KEY_ICON_OVERRIDES = "icon_overrides"
         const val KEY_LABEL_OVERRIDES = "label_overrides"

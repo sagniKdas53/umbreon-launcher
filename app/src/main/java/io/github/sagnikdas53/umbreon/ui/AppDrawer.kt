@@ -81,6 +81,7 @@ import io.github.sagnikdas53.umbreon.data.DrawerLayout
 import io.github.sagnikdas53.umbreon.data.EnterAction
 import io.github.sagnikdas53.umbreon.data.IconSpec
 import io.github.sagnikdas53.umbreon.data.LauncherActions
+import io.github.sagnikdas53.umbreon.data.LiveShortcut
 import io.github.sagnikdas53.umbreon.data.SearchExtras
 import io.github.sagnikdas53.umbreon.data.SettingsShortcut
 import io.github.sagnikdas53.umbreon.data.UmbreonSettings
@@ -107,6 +108,10 @@ fun AppDrawer(
     extras: SearchExtras = SearchExtras.NONE,
     frequent: List<AppEntry> = emptyList(),
     onExtraOpened: () -> Unit = {},
+    shortcuts: List<LiveShortcut> = emptyList(),
+    shortcutResults: List<LiveShortcut> = emptyList(),
+    onShortcutClick: (LiveShortcut) -> Unit = {},
+    onShortcutLongClick: (LiveShortcut) -> Unit = {},
 ) {
     val context = LocalContext.current
     val gridState = rememberLazyGridState()
@@ -128,6 +133,7 @@ fun AppDrawer(
 
     val searching = query.isNotBlank()
     val showFrequent = !searching && frequent.isNotEmpty()
+    val showShortcuts = !searching && shortcuts.isNotEmpty()
     val isList = settings.drawerLayout == DrawerLayout.LIST
 
     fun openSettingsPage(shortcut: SettingsShortcut) {
@@ -184,7 +190,7 @@ fun AppDrawer(
                 .focusRequester(focusRequester),
         )
 
-        if (apps.isEmpty() && extras.isEmpty && !showFrequent) {
+        if (apps.isEmpty() && extras.isEmpty && !showFrequent && !showShortcuts && shortcutResults.isEmpty()) {
             Box(
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 contentAlignment = Alignment.TopCenter,
@@ -200,11 +206,9 @@ fun AppDrawer(
         }
 
         // Items above the apps, so the index can offset its jumps past them.
-        val headerCount = when {
-            searching -> (if (extras.calculation != null) 1 else 0) + extras.settings.size + extras.contacts.size
-            showFrequent -> 2
-            else -> 0
-        } + if (searching && !extras.isEmpty && apps.isNotEmpty()) 1 else 0
+        val headerCount = if (searching) 0 else {
+            (if (showShortcuts) 1 + shortcuts.size else 0) + (if (showFrequent) 2 else 0)
+        }
 
         val showIndex = !searching && settings.showDrawerIndex && apps.size > 12
         val index = remember(apps, showIndex) { if (showIndex) DrawerIndex.build(apps) else DrawerIndex.EMPTY }
@@ -252,10 +256,24 @@ fun AppDrawer(
                             )
                         }
                     }
-                    if (!extras.isEmpty && apps.isNotEmpty()) {
+                    for (shortcut in shortcutResults) {
+                        fullSpan("shortcut-result:${shortcut.pin.serialize()}") {
+                            ShortcutRow(shortcut, onShortcutClick, onShortcutLongClick)
+                        }
+                    }
+                    if ((!extras.isEmpty || shortcutResults.isNotEmpty()) && apps.isNotEmpty()) {
                         fullSpan("apps-header") { SectionLabel("Apps") }
                     }
-                } else if (showFrequent) {
+                }
+                if (showShortcuts) {
+                    fullSpan("shortcuts-header") { SectionLabel("Shortcuts") }
+                    for (shortcut in shortcuts) {
+                        fullSpan("shortcut:${shortcut.pin.serialize()}") {
+                            ShortcutRow(shortcut, onShortcutClick, onShortcutLongClick)
+                        }
+                    }
+                }
+                if (showFrequent) {
                     fullSpan("frequent-header") { SectionLabel("Frequently used") }
                     fullSpan("frequent") {
                         Row(Modifier.fillMaxWidth()) {
@@ -316,6 +334,35 @@ fun AppDrawer(
                 )
             }
         }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ShortcutRow(
+    shortcut: LiveShortcut,
+    onClick: (LiveShortcut) -> Unit,
+    onLongClick: (LiveShortcut) -> Unit,
+) {
+    val cache = LocalIconCache.current
+    val sizePx = with(androidx.compose.ui.platform.LocalDensity.current) { 40.dp.toPx().toInt() }
+    var icon by remember(shortcut.pin) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    LaunchedEffect(shortcut.pin) { icon = cache.loadShortcut(shortcut.info, sizePx) }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(onClick = { onClick(shortcut) }, onLongClick = { onLongClick(shortcut) })
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+    ) {
+        val bitmap = icon
+        if (bitmap != null) {
+            androidx.compose.foundation.Image(bitmap, contentDescription = null, modifier = Modifier.size(40.dp))
+        } else {
+            Box(Modifier.size(40.dp))
+        }
+        Text(shortcut.label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

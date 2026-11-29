@@ -37,6 +37,10 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.sagnikdas53.umbreon.data.AppEntry
 import io.github.sagnikdas53.umbreon.data.AppKey
+import io.github.sagnikdas53.umbreon.data.LiveShortcut
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import io.github.sagnikdas53.umbreon.data.DockItem
 import io.github.sagnikdas53.umbreon.data.Folder
 import io.github.sagnikdas53.umbreon.data.GestureAction
@@ -79,6 +83,9 @@ fun LauncherRoot(
     val extras by viewModel.searchExtras.collectAsStateWithLifecycle()
     val frequent by viewModel.frequentApps.collectAsStateWithLifecycle()
     val badges by viewModel.badges.collectAsStateWithLifecycle()
+    val shortcuts by viewModel.shortcuts.collectAsStateWithLifecycle()
+    val shortcutResults by viewModel.shortcutResults.collectAsStateWithLifecycle()
+    var removingShortcut by remember { mutableStateOf<LiveShortcut?>(null) }
 
     val iconSpec = rememberIconSpec(settings)
 
@@ -303,6 +310,14 @@ fun LauncherRoot(
                     },
                     extras = extras,
                     frequent = frequent,
+                    shortcuts = shortcuts,
+                    shortcutResults = shortcutResults,
+                    onShortcutClick = { shortcut ->
+                        LauncherActions.startShortcut(context, shortcut.info, null, view)
+                        closeDrawer()
+                        viewModel.clearQuery()
+                    },
+                    onShortcutLongClick = { shortcut -> if (!settings.lockLayout) removingShortcut = shortcut },
                     onExtraOpened = {
                         closeDrawer()
                         viewModel.clearQuery()
@@ -380,6 +395,18 @@ fun LauncherRoot(
                 onDismiss = { openFolder = null },
             )
         }
+    }
+
+    removingShortcut?.let { shortcut ->
+        AlertDialog(
+            onDismissRequest = { removingShortcut = null },
+            title = { Text(shortcut.label) },
+            text = { Text("Remove this shortcut from Umbreon?") },
+            confirmButton = {
+                TextButton(onClick = { viewModel.removeShortcut(shortcut); removingShortcut = null }) { Text("Remove") }
+            },
+            dismissButton = { TextButton(onClick = { removingShortcut = null }) { Text("Cancel") } },
+        )
     }
 
     folderMenu?.let { folder ->

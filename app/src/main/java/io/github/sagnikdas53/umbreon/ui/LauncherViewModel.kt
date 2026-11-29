@@ -7,6 +7,9 @@ import androidx.lifecycle.viewModelScope
 import io.github.sagnikdas53.umbreon.UmbreonApp
 import io.github.sagnikdas53.umbreon.data.AppEntry
 import io.github.sagnikdas53.umbreon.data.AppSearch
+import io.github.sagnikdas53.umbreon.data.LiveShortcut
+import io.github.sagnikdas53.umbreon.data.PinnedShortcut
+import io.github.sagnikdas53.umbreon.data.PinnedShortcuts
 import io.github.sagnikdas53.umbreon.data.DockItem
 import io.github.sagnikdas53.umbreon.data.Folder
 import io.github.sagnikdas53.umbreon.data.SeenStore
@@ -126,6 +129,25 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 .filterNot { it in opened }
                 .toSet()
         }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    /** Shortcuts other apps pinned to Umbreon, resolved again whenever apps or pins change. */
+    val shortcuts: StateFlow<List<LiveShortcut>> =
+        combine(umbreon.apps.apps, settings.map { it.pinnedShortcuts }.distinctUntilChanged()) { _, pins ->
+            PinnedShortcuts.load(umbreon, pins.mapNotNull(PinnedShortcut::deserialize))
+        }.flowOn(Dispatchers.IO).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Shortcuts matching the current query, shown with the search extras. */
+    val shortcutResults: StateFlow<List<LiveShortcut>> =
+        combine(shortcuts, _query) { list, query ->
+            if (query.isBlank()) emptyList() else AppSearch.rankPrepared(list, query) { it.searchKey }.take(4)
+        }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun removeShortcut(shortcut: LiveShortcut) {
+        val id = shortcut.pin.serialize()
+        val remaining = settings.value.pinnedShortcuts - id
+        PinnedShortcuts.unpin(umbreon, shortcut.pin, remaining.mapNotNull(PinnedShortcut::deserialize))
+        update { it.copy(pinnedShortcuts = it.pinnedShortcuts - id) }
+    }
 
     fun addToFolder(entry: AppEntry, folderId: String?, name: String = "Folder") =
         settingsRepository.addToFolder(entry.key, folderId, name)
