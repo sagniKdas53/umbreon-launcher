@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.LauncherApps
+import android.content.pm.ShortcutInfo
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -16,6 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -31,6 +33,7 @@ import java.util.concurrent.atomic.AtomicInteger
 class AppRepository(
     private val context: Context,
     private val scope: CoroutineScope,
+    private val iconPacks: IconPacks? = null,
 ) {
 
     private val launcherApps = context.getSystemService(LauncherApps::class.java)
@@ -38,6 +41,13 @@ class AppRepository(
 
     private val _apps = MutableStateFlow<List<AppEntry>>(emptyList())
     val apps: StateFlow<List<AppEntry>> = _apps.asStateFlow()
+
+    /**
+     * Bumped when any app's shortcuts change and on every reload, so pinned shortcuts are resolved
+     * again even when the app list itself compares equal.
+     */
+    private val _shortcutGeneration = MutableStateFlow(0)
+    val shortcutGeneration: StateFlow<Int> = _shortcutGeneration.asStateFlow()
 
     private val _loading = MutableStateFlow(true)
     val loading: StateFlow<Boolean> = _loading.asStateFlow()
@@ -76,6 +86,10 @@ class AppRepository(
 
         override fun onPackagesUnsuspended(names: Array<out String>?, user: UserHandle) =
             invalidate(user, names)
+
+        override fun onShortcutsChanged(packageName: String, shortcuts: MutableList<ShortcutInfo>, user: UserHandle) {
+            _shortcutGeneration.update { it + 1 }
+        }
     }
 
     private val profileReceiver = object : BroadcastReceiver() {
@@ -112,6 +126,9 @@ class AppRepository(
         val serial = serialFor(user)
         names?.forEach { name ->
             packageVersions.merge(versionKey(name, serial), 1) { old, increment -> old + increment }
+            // An icon pack that was updated or removed can change every app's icon, so drop its
+            // parsed mapping and give every entry a new version, which re-renders each icon.
+            if (iconPacks?.forget(name) == true) epoch.incrementAndGet()
         }
         reload()
     }
@@ -122,6 +139,7 @@ class AppRepository(
                 val loaded = query()
                 _apps.value = loaded
                 _loading.value = false
+                _shortcutGeneration.update { it + 1 }
             }
         }
     }

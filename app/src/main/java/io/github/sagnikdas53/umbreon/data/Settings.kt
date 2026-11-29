@@ -109,6 +109,20 @@ data class UmbreonSettings(
     }
 
     fun gesture(type: GestureType): GestureBinding = gestures[type] ?: GestureBinding.NONE
+
+    /**
+     * Folders exist only while they are on the dock, and never hold a hidden app. Applied after
+     * every change, so unpinning, a smaller dock, pinning past the limit, hiding an app or an
+     * import can never leave a folder that nothing shows but that still claims its apps.
+     */
+    fun withConsistentFolders(): UmbreonSettings {
+        val kept = folders
+            .filterKeys { Folder.dockId(it) in favorites }
+            .mapValues { (_, folder) ->
+                if (folder.apps.none { it in hidden }) folder else folder.copy(apps = folder.apps.filterNot { it in hidden })
+            }
+        return if (kept == folders) this else copy(folders = kept)
+    }
 }
 
 /**
@@ -158,7 +172,7 @@ class SettingsRepository(context: Context) {
     }
 
     fun update(transform: (UmbreonSettings) -> UmbreonSettings) {
-        val updated = transform(_state.value)
+        val updated = transform(_state.value).withConsistentFolders()
         if (updated == _state.value) return
         write(updated)
         _state.value = updated

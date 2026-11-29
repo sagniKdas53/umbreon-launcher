@@ -130,9 +130,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 .toSet()
         }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
-    /** Shortcuts other apps pinned to Umbreon, resolved again whenever apps or pins change. */
+    /**
+     * Shortcuts other apps pinned to Umbreon, resolved again whenever pins change, an app reports
+     * its shortcuts changed (renamed, disabled, re-enabled), or the app list reloads.
+     */
     val shortcuts: StateFlow<List<LiveShortcut>> =
-        combine(umbreon.apps.apps, settings.map { it.pinnedShortcuts }.distinctUntilChanged()) { _, pins ->
+        combine(umbreon.apps.shortcutGeneration, settings.map { it.pinnedShortcuts }.distinctUntilChanged()) { _, pins ->
             PinnedShortcuts.load(umbreon, pins.mapNotNull(PinnedShortcut::deserialize))
         }.flowOn(Dispatchers.IO).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 

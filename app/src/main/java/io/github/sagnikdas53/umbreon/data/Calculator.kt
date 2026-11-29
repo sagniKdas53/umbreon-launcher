@@ -36,8 +36,14 @@ object Calculator {
 
     private fun format(value: BigDecimal): String {
         val stripped = value.round(math).stripTrailingZeros()
+        // Powers of ten in the result. Past a phone-screen's width, plain notation would mean
+        // expanding up to millions of digits, so very large or tiny results use scientific form.
+        val magnitude = stripped.precision() - stripped.scale() - 1
+        if (magnitude > MAX_PLAIN_DIGITS || magnitude < -MAX_PLAIN_DIGITS) return stripped.toString()
         return if (stripped.scale() < 0) stripped.setScale(0).toPlainString() else stripped.toPlainString()
     }
+
+    private const val MAX_PLAIN_DIGITS = 20
 
     private class Parser(private val text: String) {
         private var pos = 0
@@ -57,19 +63,19 @@ object Calculator {
         }
 
         private fun term(): BigDecimal {
-            var value = power()
+            var value = unary()
             while (!atEnd()) {
                 value = when (text[pos]) {
-                    '*' -> { pos++; value.multiply(power(), math) }
+                    '*' -> { pos++; value.multiply(unary(), math) }
                     '/' -> {
                         pos++
-                        val divisor = power()
+                        val divisor = unary()
                         require(divisor.signum() != 0)
                         value.divide(divisor, math)
                     }
                     '%' -> {
                         pos++
-                        val divisor = power()
+                        val divisor = unary()
                         require(divisor.signum() != 0)
                         value.remainder(divisor, math)
                     }
@@ -79,11 +85,12 @@ object Calculator {
             return value
         }
 
+        /** `^` binds tighter than a leading sign, so `-2^2` is -4, while `2^-2` still works. */
         private fun power(): BigDecimal {
-            val base = unary()
+            val base = primary()
             if (!atEnd() && text[pos] == '^') {
                 pos++
-                val exponent = power()
+                val exponent = unary()
                 val whole = exponent.toBigIntegerExact().toInt()
                 require(whole in -999..999)
                 return if (whole >= 0) base.pow(whole, math) else BigDecimal.ONE.divide(base.pow(-whole, math), math)
@@ -96,7 +103,7 @@ object Calculator {
             return when (text[pos]) {
                 '-' -> { pos++; unary().negate() }
                 '+' -> { pos++; unary() }
-                else -> primary()
+                else -> power()
             }
         }
 

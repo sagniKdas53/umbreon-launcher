@@ -38,11 +38,15 @@ import androidx.compose.ui.unit.dp
 import io.github.sagnikdas53.umbreon.UmbreonApp
 import io.github.sagnikdas53.umbreon.data.AppEntry
 import io.github.sagnikdas53.umbreon.data.IconPackInfo
+import io.github.sagnikdas53.umbreon.data.IconPacks
 import io.github.sagnikdas53.umbreon.data.IconSpec
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Rename an app and pick its icon from any installed icon pack. */
+/**
+ * Rename an app and pick its icon from any installed icon pack. Both changes are staged and saved
+ * together, so choosing an icon never throws away a name being typed.
+ */
 @Composable
 internal fun CustomizeAppDialog(
     entry: AppEntry,
@@ -54,6 +58,7 @@ internal fun CustomizeAppDialog(
     val context = LocalContext.current
     val packs = (context.applicationContext as UmbreonApp).iconPacks
     var name by remember(entry.key) { mutableStateOf(entry.label) }
+    var icon by remember(entry.key) { mutableStateOf(entry.iconOverride) }
     var choosingFrom by remember { mutableStateOf<IconPackInfo?>(null) }
     val installed by produceState(initialValue = emptyList<IconPackInfo>()) {
         value = withContext(Dispatchers.IO) { packs.installed() }
@@ -61,7 +66,7 @@ internal fun CustomizeAppDialog(
 
     val pack = choosingFrom
     if (pack != null) {
-        IconPicker(pack = pack, onPick = { icon -> onIcon(icon); onDismiss() }, onBack = { choosingFrom = null })
+        IconPicker(pack = pack, onPick = { picked -> icon = picked; choosingFrom = null }, onBack = { choosingFrom = null })
         return
     }
 
@@ -69,13 +74,19 @@ internal fun CustomizeAppDialog(
         onDismissRequest = onDismiss,
         title = { Text("Customise") },
         confirmButton = {
-            TextButton(onClick = { onRename(name); onDismiss() }) { Text("Save") }
+            TextButton(
+                onClick = {
+                    onRename(name)
+                    if (icon != entry.iconOverride) onIcon(icon)
+                    onDismiss()
+                },
+            ) { Text("Save") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    AppIcon(entry, iconSpec, Modifier.size(48.dp))
+                    IconPreview(entry, iconSpec, icon)
                     OutlinedTextField(
                         value = name,
                         onValueChange = { name = it.take(60) },
@@ -85,13 +96,13 @@ internal fun CustomizeAppDialog(
                     )
                 }
                 if (entry.label != entry.originalLabel) {
-                    TextButton(onClick = { onRename(null); onDismiss() }) {
+                    TextButton(onClick = { name = entry.originalLabel }) {
                         Text("Use the original name, ${entry.originalLabel}")
                     }
                 }
                 Text("Icon", style = MaterialTheme.typography.titleSmall)
-                if (entry.iconOverride != null) {
-                    TextButton(onClick = { onIcon(null); onDismiss() }) { Text("Use the default icon") }
+                if (icon != null) {
+                    TextButton(onClick = { icon = null }) { Text("Use the default icon") }
                 }
                 if (installed.isEmpty()) {
                     Text(
@@ -116,6 +127,28 @@ internal fun CustomizeAppDialog(
             }
         },
     )
+}
+
+/** The icon as it will look once saved: the staged pack icon, or the app's own. */
+@Composable
+private fun IconPreview(entry: AppEntry, iconSpec: IconSpec, staged: String?) {
+    val app = LocalContext.current.applicationContext as UmbreonApp
+    val sizePx = with(LocalDensity.current) { 48.dp.toPx().toInt() }
+    if (staged == entry.iconOverride) {
+        AppIcon(entry, iconSpec, Modifier.size(48.dp))
+        return
+    }
+    if (staged == null) {
+        AppIcon(entry.withOverrides(entry.label, null), iconSpec, Modifier.size(48.dp))
+        return
+    }
+    var bitmap by remember(staged) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(staged) {
+        bitmap = IconPacks.splitOverride(staged)?.let { (pack, name) -> app.icons.loadPackIcon(pack, name, sizePx) }
+    }
+    Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+        bitmap?.let { Image(it, contentDescription = null, modifier = Modifier.size(48.dp)) }
+    }
 }
 
 @Composable

@@ -17,29 +17,34 @@ class UsageStore(context: Context) {
 
     private val prefs = context.applicationContext.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)
 
-    private val _scores = MutableStateFlow(read())
+    /** Raw score and last-update time per app, as stored. */
+    private val entries = HashMap(read())
+
+    private val _scores = MutableStateFlow(decayAll(entries, System.currentTimeMillis()))
+
+    /** Every app's score decayed to the same moment, so they compare fairly. */
     val scores: StateFlow<Map<String, Double>> = _scores.asStateFlow()
 
+    @Synchronized
     fun recordLaunch(key: AppKey, now: Long = System.currentTimeMillis()) {
         val id = key.serialize()
-        val previous = prefs.getString(id, null)?.let(::parse)
-        val score = decayed(previous, now) + 1.0
+        val score = decayed(entries[id], now) + 1.0
+        entries[id] = score to now
         prefs.edit().putString(id, "$score:$now").apply()
-        _scores.value = _scores.value + (id to score)
+        _scores.value = decayAll(entries, now)
     }
 
+    @Synchronized
     fun clear() {
+        entries.clear()
         prefs.edit().clear().apply()
         _scores.value = emptyMap()
     }
 
-    private fun read(): Map<String, Double> {
-        val now = System.currentTimeMillis()
-        return prefs.all.mapNotNull { (key, value) ->
-            val entry = (value as? String)?.let(::parse) ?: return@mapNotNull null
-            key to decayed(entry, now)
+    private fun read(): Map<String, Pair<Double, Long>> =
+        prefs.all.mapNotNull { (key, value) ->
+            (value as? String)?.let(::parse)?.let { key to it }
         }.toMap()
-    }
 
     companion object {
         private const val FILE_NAME = "umbreon_usage"
@@ -53,6 +58,9 @@ class UsageStore(context: Context) {
             val time = parts[1].toLongOrNull() ?: return null
             return score to time
         }
+
+        internal fun decayAll(entries: Map<String, Pair<Double, Long>>, now: Long): Map<String, Double> =
+            entries.mapValues { decayed(it.value, now) }
 
         internal fun decayed(entry: Pair<Double, Long>?, now: Long): Double {
             entry ?: return 0.0
