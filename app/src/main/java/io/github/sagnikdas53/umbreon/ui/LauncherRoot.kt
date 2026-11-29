@@ -137,8 +137,16 @@ fun LauncherRoot(
         val backup = (context.applicationContext as UmbreonApp).backup
         backup.setFolder(uri)
         scope.launch {
-            val ok = withContext(Dispatchers.IO) { backup.backupNow() }
-            Toast.makeText(context, if (ok) "Backed up to the chosen folder" else "Could not write to that folder", Toast.LENGTH_SHORT).show()
+            // A folder that already holds a backup is most likely one being restored from, on a
+            // new phone or after a reinstall. Never overwrite it here: offer restore instead.
+            val message = withContext(Dispatchers.IO) {
+                when {
+                    backup.hasBackup() -> "Found a backup in that folder. Tap Restore to load it, or Back up now to replace it."
+                    backup.backupNow() -> "Backed up to the chosen folder"
+                    else -> "Could not write to that folder"
+                }
+            }
+            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
         }
     }
 

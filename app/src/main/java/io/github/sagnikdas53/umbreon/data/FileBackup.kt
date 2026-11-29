@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.onEach
 class FileBackup(context: Context, private val settings: SettingsRepository) {
 
     private val appContext = context.applicationContext
+    private val lock = Any()
     private val prefs = appContext.getSharedPreferences("umbreon_backup", Context.MODE_PRIVATE)
 
     private val _folder = MutableStateFlow(prefs.getString(KEY_FOLDER, null)?.let(Uri::parse))
@@ -73,31 +74,65 @@ class FileBackup(context: Context, private val settings: SettingsRepository) {
         _auto.value = enabled
     }
 
-    /** Writes the backup file into the chosen folder. Blocking: call off the main thread. */
-    fun backupNow(): Boolean {
+    /** True if the chosen folder already holds an Umbreon backup. Blocking. */
+    fun hasBackup(): Boolean {
         val tree = _folder.value ?: return false
-        return runCatching {
-            val file = findFile(tree) ?: createFile(tree) ?: error("Could not create the backup file")
-            // "wt" truncates, so a shorter backup never leaves the tail of an older one behind.
-            val stream = checkNotNull(appContext.contentResolver.openOutputStream(file, "wt"))
-            stream.use { it.write(settings.exportJson().toByteArray()) }
+        return findFile(tree, FILE_NAME) != null || findFile(tree, TEMP_NAME) != null
+    }
+
+    /**
+     * Writes the backup file into the chosen folder. Blocking: call off the main thread.
+     *
+     * The new export goes to a temporary file first and replaces the old backup only once it has
+     * been written and closed, so a full disk or a failing provider never destroys the last good
+     * copy. Writes are serialised, so an automatic backup and "Back up now" cannot interleave.
+     */
+    fun backupNow(): Boolean = synchronized(lock) {
+        val tree = _folder.value ?: return false
+        val resolver = appContext.contentResolver
+        val ok = runCatching {
+            val text = settings.exportJson().toByteArray()
+            findFile(tree, TEMP_NAME)?.let { DocumentsContract.deleteDocument(resolver, it) }
+            val temp = createFile(tree, TEMP_NAME) ?: error("Could not create the backup file")
+            checkNotNull(resolver.openOutputStream(temp, "wt")).use { it.write(text) }
+
+            // The new copy is complete. Swap it in by rename where the provider allows it, and
+            // otherwise rewrite the real file, keeping the temporary copy until that succeeds.
+            val old = findFile(tree, FILE_NAME)
+            val renamed = runCatching {
+                old?.let { DocumentsContract.deleteDocument(resolver, it) }
+                DocumentsContract.renameDocument(resolver, temp, FILE_NAME)
+            }.getOrNull()
+            if (renamed == null) {
+                val target = findFile(tree, FILE_NAME) ?: createFile(tree, FILE_NAME) ?: error("Could not create the backup file")
+                checkNotNull(resolver.openOutputStream(target, "wt")).use { it.write(text) }
+                runCatching { DocumentsContract.deleteDocument(resolver, temp) }
+            }
+        }.isSuccess
+        if (ok) {
             val now = System.currentTimeMillis()
             prefs.edit().putLong(KEY_LAST, now).apply()
             _lastBackup.value = now
-        }.isSuccess
+        }
+        ok
     }
 
-    /** Reads the backup file from the chosen folder back in. Blocking: call off the main thread. */
-    fun restoreFromFolder(): Boolean {
+    /**
+     * Reads the backup file from the chosen folder back in. Blocking: call off the main thread.
+     * Falls back to the temporary copy if the real file is missing or unreadable after an
+     * interrupted swap.
+     */
+    fun restoreFromFolder(): Boolean = synchronized(lock) {
         val tree = _folder.value ?: return false
-        val file = findFile(tree) ?: return false
-        val text = runCatching {
-            appContext.contentResolver.openInputStream(file)?.bufferedReader()?.use { it.readText() }
-        }.getOrNull() ?: return false
-        return settings.importJson(text)
+        listOfNotNull(findFile(tree, FILE_NAME), findFile(tree, TEMP_NAME)).any { file ->
+            val text = runCatching {
+                appContext.contentResolver.openInputStream(file)?.bufferedReader()?.use { it.readText() }
+            }.getOrNull()
+            text != null && settings.importJson(text)
+        }
     }
 
-    private fun findFile(tree: Uri): Uri? {
+    private fun findFile(tree: Uri, name: String): Uri? {
         val parent = DocumentsContract.getTreeDocumentId(tree)
         val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parent)
         val projection = arrayOf(
@@ -107,7 +142,7 @@ class FileBackup(context: Context, private val settings: SettingsRepository) {
         return runCatching {
             appContext.contentResolver.query(children, projection, null, null, null)?.use { cursor ->
                 while (cursor.moveToNext()) {
-                    if (cursor.getString(1) == FILE_NAME) {
+                    if (cursor.getString(1) == name) {
                         return@use DocumentsContract.buildDocumentUriUsingTree(tree, cursor.getString(0))
                     }
                 }
@@ -116,13 +151,14 @@ class FileBackup(context: Context, private val settings: SettingsRepository) {
         }.getOrNull()
     }
 
-    private fun createFile(tree: Uri): Uri? = runCatching {
+    private fun createFile(tree: Uri, name: String): Uri? = runCatching {
         val parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
-        DocumentsContract.createDocument(appContext.contentResolver, parent, "application/json", FILE_NAME)
+        DocumentsContract.createDocument(appContext.contentResolver, parent, "application/json", name)
     }.getOrNull()
 
     companion object {
         const val FILE_NAME = "umbreon-backup.json"
+        private const val TEMP_NAME = "umbreon-backup.partial.json"
         private const val KEY_FOLDER = "folder"
         private const val KEY_AUTO = "auto"
         private const val KEY_LAST = "last"
