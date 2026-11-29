@@ -28,8 +28,10 @@ internal suspend fun PointerInputScope.detectHomeSwipes(
         val down = awaitFirstDown(requireUnconsumed = false)
         val origin = down.position
         var maxPointers = 1
-        var start: Offset? = null
-        var last: Offset? = null
+        // A one-finger swipe is measured from where the finger went down, so a fast flick with a
+        // single move event still counts its full travel.
+        var start: Offset? = origin
+        var last: Offset? = origin
         var startSpan = 0f
         var lastSpan = 0f
         var dragging = false
@@ -40,16 +42,17 @@ internal suspend fun PointerInputScope.detectHomeSwipes(
             val moves = event.changes.filter { it.pressed && it.previousPressed }
             if (moves.any { it.isConsumed }) consumedByChild = true
             val pressed = event.changes.filter { it.pressed }
-            if (pressed.isEmpty()) break
 
             if (pressed.size > maxPointers) {
                 // A finger joined: measure the multi-finger gesture from here on.
                 maxPointers = pressed.size
                 start = null
             }
-            if (pressed.size == maxPointers) {
-                val centroid = centroid(pressed)
-                val span = span(pressed, centroid)
+            // Fingers lifting in this event still count, so the release position is measured.
+            val tracked = event.changes.filter { it.pressed || it.previousPressed }
+            if (tracked.size == maxPointers) {
+                val centroid = centroid(tracked)
+                val span = span(tracked, centroid)
                 if (start == null) {
                     start = centroid
                     startSpan = span
@@ -61,6 +64,7 @@ internal suspend fun PointerInputScope.detectHomeSwipes(
                 if (!dragging && pressed.any { (it.position - origin).getDistance() > slop }) dragging = true
                 if (dragging) moves.forEach { it.consume() }
             }
+            if (pressed.isEmpty()) break
         }
 
         if (consumedByChild) return@awaitEachGesture
