@@ -7,7 +7,12 @@ import io.github.sagnikdas53.umbreon.data.IconPacks
 import io.github.sagnikdas53.umbreon.data.SettingsRepository
 import io.github.sagnikdas53.umbreon.data.SeenStore
 import io.github.sagnikdas53.umbreon.data.UsageStore
+import io.github.sagnikdas53.umbreon.system.BadgeListener
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 
@@ -21,7 +26,7 @@ class UmbreonApp : Application() {
     val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     val settings: SettingsRepository by lazy { SettingsRepository(this) }
-    val apps: AppRepository by lazy { AppRepository(this, scope) }
+    val apps: AppRepository by lazy { AppRepository(this, scope, iconPacks) }
     val iconPacks: IconPacks by lazy { IconPacks(this) }
     val icons: IconCache by lazy { IconCache(this, iconPacks) }
     val usage: UsageStore by lazy { UsageStore(this) }
@@ -30,6 +35,13 @@ class UmbreonApp : Application() {
     override fun onCreate() {
         super.onCreate()
         apps.start()
+        // Keep the notification listener in step with the badges setting however it changes:
+        // the switch in settings, an import, or a restore from the backup folder.
+        scope.launch(Dispatchers.Main) {
+            settings.state.map { it.badges }.distinctUntilChanged().drop(1).collect { wanted ->
+                BadgeListener.reconcile(this@UmbreonApp, wanted)
+            }
+        }
     }
 
     override fun onTrimMemory(level: Int) {

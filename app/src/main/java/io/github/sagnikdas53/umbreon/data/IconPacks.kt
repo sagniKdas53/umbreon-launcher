@@ -63,10 +63,8 @@ class IconPacks(context: Context) {
     /** Every icon name a pack offers, for the picker. */
     fun iconNames(packPackage: String): List<String> = pack(packPackage)?.allNames.orEmpty()
 
-    /** Drops a pack that was updated or removed. */
-    fun forget(packPackage: String) {
-        loaded.remove(packPackage)
-    }
+    /** Drops a pack that was updated or removed. True if it had been loaded. */
+    fun forget(packPackage: String): Boolean = loaded.remove(packPackage) != null
 
     @SuppressLint("DiscouragedApi")
     private fun drawable(pack: Pack, name: String, densityDpi: Int): Drawable? {
