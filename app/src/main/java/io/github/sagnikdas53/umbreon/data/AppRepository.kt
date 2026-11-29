@@ -31,6 +31,7 @@ import java.util.concurrent.atomic.AtomicInteger
 class AppRepository(
     private val context: Context,
     private val scope: CoroutineScope,
+    private val iconPacks: IconPacks? = null,
 ) {
 
     private val launcherApps = context.getSystemService(LauncherApps::class.java)
@@ -112,6 +113,9 @@ class AppRepository(
         val serial = serialFor(user)
         names?.forEach { name ->
             packageVersions.merge(versionKey(name, serial), 1) { old, increment -> old + increment }
+            // An icon pack that was updated or removed can change every app's icon, so drop its
+            // parsed mapping and give every entry a new version, which re-renders each icon.
+            if (iconPacks?.forget(name) == true) epoch.incrementAndGet()
         }
         reload()
     }
