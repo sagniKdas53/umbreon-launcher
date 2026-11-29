@@ -52,6 +52,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -489,6 +490,9 @@ private fun AlphabetIndex(
     val haptics = LocalHapticFeedback.current
     var height by remember { mutableIntStateOf(0) }
     var active by remember { mutableStateOf<Char?>(null) }
+    // The gesture handlers below restart only when the letters change, so read the jump through
+    // updated state: it captures item positions that move when apps are hidden or rows added.
+    val currentOnLetter by rememberUpdatedState(onLetter)
 
     fun select(y: Float) {
         if (height <= 0 || letters.isEmpty()) return
@@ -497,7 +501,7 @@ private fun AlphabetIndex(
         if (letter != active) {
             active = letter
             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            onLetter(letter)
+            currentOnLetter(letter)
         }
     }
 
