@@ -258,8 +258,9 @@ class WidgetHostController(
     private fun pruneOrphanIds() {
         val known = settings.current.widgets.map { it.id }.toSet()
         val owned = runCatching { host.appWidgetIds }.getOrNull() ?: return
+        val pinning = settings.pendingPinWidgetId
         for (id in owned) {
-            if (id !in known && id != pendingId) runCatching { host.deleteAppWidgetId(id) }
+            if (id !in known && id != pendingId && id != pinning) runCatching { host.deleteAppWidgetId(id) }
         }
     }
 
