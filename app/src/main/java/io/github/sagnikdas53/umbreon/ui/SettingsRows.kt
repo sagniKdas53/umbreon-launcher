@@ -1,6 +1,8 @@
 package io.github.sagnikdas53.umbreon.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -123,7 +125,9 @@ fun <T> ChoiceRow(
                 TextButton(onClick = { open = false }) { Text("Close") }
             },
             text = {
-                Column {
+                // Scrolls inside the dialog's bounded text area, so long lists such as installed
+                // icon packs stay reachable in landscape or with large fonts.
+                Column(Modifier.verticalScroll(rememberScrollState())) {
                     for (option in options) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
