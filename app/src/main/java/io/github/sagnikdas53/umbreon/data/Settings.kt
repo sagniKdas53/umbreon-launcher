@@ -181,7 +181,11 @@ class SettingsRepository(context: Context) {
         if (id in settings.favorites) {
             settings.copy(favorites = settings.favorites - id)
         } else {
-            settings.copy(favorites = (settings.favorites + id).takeLast(limit))
+            // An app lives in one place on the dock, so pinning it takes it out of any folder.
+            settings.copy(
+                favorites = (settings.favorites + id).takeLast(limit),
+                folders = settings.folders.mapValues { (_, f) -> if (id in f.apps) f.copy(apps = f.apps - id) else f },
+            )
         }
     }
 
