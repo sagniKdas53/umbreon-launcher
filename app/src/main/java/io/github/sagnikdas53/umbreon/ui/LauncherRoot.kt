@@ -14,6 +14,7 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberBottomSheetScaffoldState
 import androidx.compose.material3.rememberStandardBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -74,6 +75,7 @@ fun LauncherRoot(
     val query by viewModel.query.collectAsStateWithLifecycle()
     val extras by viewModel.searchExtras.collectAsStateWithLifecycle()
     val frequent by viewModel.frequentApps.collectAsStateWithLifecycle()
+    val badges by viewModel.badges.collectAsStateWithLifecycle()
 
     val iconSpec = rememberIconSpec(settings)
 
@@ -266,6 +268,7 @@ fun LauncherRoot(
         controllerCompat.isAppearanceLightNavigationBars = lightIcons
     }
 
+    CompositionLocalProvider(LocalBadges provides badges) {
     Box(Modifier.fillMaxSize().onSizeChanged { rootHeight = it.height }) {
         BottomSheetScaffold(
             scaffoldState = scaffoldState,
@@ -331,6 +334,8 @@ fun LauncherRoot(
                 onClose = { showSettings = false },
             )
         }
+    }
+
     }
 
     appMenu?.let { (entry, bounds) ->

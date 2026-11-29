@@ -397,7 +397,7 @@ private fun AppListRow(
             .combinedClickable(onClick = { onClick(bounds) }, onLongClick = { onLongClick(bounds) })
             .padding(horizontal = 8.dp, vertical = 6.dp),
     ) {
-        AppIcon(entry, spec, Modifier.size(iconSizeDp.dp))
+        BadgedIcon(entry, spec, iconSizeDp)
         Text(
             entry.label,
             style = MaterialTheme.typography.bodyLarge,

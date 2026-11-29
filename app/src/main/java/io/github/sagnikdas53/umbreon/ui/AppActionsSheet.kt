@@ -41,6 +41,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.sagnikdas53.umbreon.R
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.IconButton
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.sagnikdas53.umbreon.system.BadgeListener
+import io.github.sagnikdas53.umbreon.system.Badges
 import io.github.sagnikdas53.umbreon.data.AppEntry
 import io.github.sagnikdas53.umbreon.data.IconSpec
 import io.github.sagnikdas53.umbreon.data.LauncherActions
@@ -70,6 +75,13 @@ fun AppActionsSheet(
     var shortcuts by remember(entry.key) { mutableStateOf<List<ShortcutInfo>>(emptyList()) }
     LaunchedEffect(entry.key) {
         shortcuts = withContext(Dispatchers.IO) { LauncherActions.shortcuts(context, entry) }
+    }
+
+    val notifications by Badges.state.collectAsStateWithLifecycle()
+    val previews = if (settings.badges) {
+        notifications["${entry.key.packageName}/${entry.key.userSerial}"]?.previews.orEmpty()
+    } else {
+        emptyList()
     }
 
     val isFavorite = settings.isFavorite(entry.key)
@@ -103,6 +115,37 @@ fun AppActionsSheet(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                }
+            }
+
+            if (previews.isNotEmpty()) {
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                for (preview in previews) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                preview.title,
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (preview.text.isNotBlank()) {
+                                Text(
+                                    preview.text,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        IconButton(onClick = { BadgeListener.dismiss(preview.key) }) {
+                            Icon(Icons.Default.Close, contentDescription = "Dismiss")
+                        }
+                    }
                 }
             }
 

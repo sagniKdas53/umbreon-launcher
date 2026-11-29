@@ -37,6 +37,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.defaultMinSize
+import io.github.sagnikdas53.umbreon.data.BadgeStyle
 import io.github.sagnikdas53.umbreon.data.AppEntry
 import io.github.sagnikdas53.umbreon.data.ClockFormat
 import io.github.sagnikdas53.umbreon.data.IconSpec
@@ -63,6 +67,36 @@ fun AppIcon(entry: AppEntry, spec: IconSpec, modifier: Modifier = Modifier) {
         Box(modifier)
     } else {
         Image(bitmap = image, contentDescription = null, modifier = modifier)
+    }
+}
+
+/** An app icon with its unread badge, if badges are on and the app has any. */
+@Composable
+fun BadgedIcon(entry: AppEntry, spec: IconSpec, iconSizeDp: Int) {
+    val badges = LocalBadges.current
+    val count = badges.countFor(entry)
+    Box(Modifier.size(iconSizeDp.dp)) {
+        AppIcon(entry, spec, Modifier.size(iconSizeDp.dp))
+        if (count > 0) {
+            val dot = badges.style == BadgeStyle.DOT
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .then(if (dot) Modifier.size((iconSizeDp * 0.24f).dp) else Modifier.defaultMinSize(18.dp, 18.dp))
+                    .background(MaterialTheme.colorScheme.primary, CircleShape)
+                    .padding(horizontal = if (dot) 0.dp else 4.dp),
+            ) {
+                if (!dot) {
+                    Text(
+                        text = if (count > 99) "99+" else count.toString(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -101,7 +135,7 @@ fun AppTile(
             )
             .padding(vertical = 6.dp, horizontal = 2.dp),
     ) {
-        AppIcon(entry, spec, Modifier.size(iconSizeDp.dp))
+        BadgedIcon(entry, spec, iconSizeDp)
         if (showLabel) {
             Text(
                 text = entry.label,

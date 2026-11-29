@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import io.github.sagnikdas53.umbreon.UmbreonApp
 import io.github.sagnikdas53.umbreon.data.AppEntry
 import io.github.sagnikdas53.umbreon.data.AppSearch
+import io.github.sagnikdas53.umbreon.system.Badges
 import io.github.sagnikdas53.umbreon.data.Calculator
 import io.github.sagnikdas53.umbreon.data.ContactsSearch
 import io.github.sagnikdas53.umbreon.data.SearchExtras
@@ -91,6 +92,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             if (!settings.trackUsage) emptyList()
             else UsageStore.top(apps, scores, settings.drawerColumns) { it.key.serialize() }
         }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Badge counts, or nothing at all while badges are switched off. */
+    val badges: StateFlow<BadgeDisplay> =
+        combine(Badges.state, settings) { state, settings ->
+            if (!settings.badges) BadgeDisplay() else BadgeDisplay(state.mapValues { it.value.count }, settings.badgeStyle)
+        }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), BadgeDisplay())
 
     fun recordLaunch(entry: AppEntry) {
         if (settings.value.trackUsage) umbreon.usage.recordLaunch(entry.key)

@@ -19,6 +19,8 @@ enum class ClockFormat { SYSTEM, H12, H24 }
 
 enum class DrawerLayout { GRID, LIST }
 
+enum class BadgeStyle { DOT, COUNT }
+
 /** What the keyboard's enter key does in the drawer's search box. */
 enum class EnterAction { OPEN_FIRST, CLOSE_KEYBOARD }
 
@@ -70,6 +72,9 @@ data class UmbreonSettings(
     val iconOverrides: Map<String, String> = emptyMap(),
     /** App key -> the name the person gave it. */
     val labelOverrides: Map<String, String> = emptyMap(),
+    /** Unread badges from the optional notification listener. Off until turned on. */
+    val badges: Boolean = false,
+    val badgeStyle: BadgeStyle = BadgeStyle.DOT,
     val showDock: Boolean = true,
     val dockColumns: Int = 5,
     val showDockLabels: Boolean = false,
@@ -227,6 +232,8 @@ class SettingsRepository(context: Context) {
             iconPack = prefs.getString(KEY_ICON_PACK, null)?.takeIf { it.isNotBlank() },
             iconOverrides = decodeMap(prefs.getString(KEY_ICON_OVERRIDES, null)),
             labelOverrides = decodeMap(prefs.getString(KEY_LABEL_OVERRIDES, null)),
+            badges = prefs.getBoolean(KEY_BADGES, defaults.badges),
+            badgeStyle = prefs.readEnum(KEY_BADGE_STYLE, defaults.badgeStyle),
             showDock = prefs.getBoolean(KEY_SHOW_DOCK, defaults.showDock),
             dockColumns = prefs.getInt(KEY_DOCK_COLUMNS, defaults.dockColumns)
                 .coerceIn(MIN_DOCK_COLUMNS, MAX_DOCK_COLUMNS),
@@ -265,6 +272,8 @@ class SettingsRepository(context: Context) {
             putString(KEY_ICON_PACK, settings.iconPack)
             putString(KEY_ICON_OVERRIDES, encodeMap(settings.iconOverrides))
             putString(KEY_LABEL_OVERRIDES, encodeMap(settings.labelOverrides))
+            putBoolean(KEY_BADGES, settings.badges)
+            putString(KEY_BADGE_STYLE, settings.badgeStyle.name)
             putBoolean(KEY_SHOW_DOCK, settings.showDock)
             putInt(KEY_DOCK_COLUMNS, settings.dockColumns)
             putBoolean(KEY_DOCK_LABELS, settings.showDockLabels)
@@ -304,6 +313,8 @@ class SettingsRepository(context: Context) {
         put("iconPack", current.iconPack ?: "")
         put("iconOverrides", JSONObject(current.iconOverrides))
         put("labelOverrides", JSONObject(current.labelOverrides))
+        put("badges", current.badges)
+        put("badgeStyle", current.badgeStyle.name)
         put("showDock", current.showDock)
         put("dockColumns", current.dockColumns)
         put("showDockLabels", current.showDockLabels)
@@ -343,6 +354,8 @@ class SettingsRepository(context: Context) {
                 iconPack = if (json.has("iconPack")) json.optString("iconPack").takeIf { it.isNotBlank() } else settings.iconPack,
                 iconOverrides = json.optJSONObject("iconOverrides")?.toStringMap() ?: settings.iconOverrides,
                 labelOverrides = json.optJSONObject("labelOverrides")?.toStringMap() ?: settings.labelOverrides,
+                badges = json.optBoolean("badges", settings.badges),
+                badgeStyle = json.readEnum("badgeStyle", settings.badgeStyle),
                 showDock = json.optBoolean("showDock", settings.showDock),
                 dockColumns = dockColumns,
                 showDockLabels = json.optBoolean("showDockLabels", settings.showDockLabels),
@@ -385,6 +398,8 @@ class SettingsRepository(context: Context) {
         const val KEY_SEARCH_CONTACTS = "search_contacts"
         const val KEY_GESTURES = "gestures"
         const val KEY_ICON_PACK = "icon_pack"
+        const val KEY_BADGES = "badges"
+        const val KEY_BADGE_STYLE = "badge_style"
         const val KEY_ICON_OVERRIDES = "icon_overrides"
         const val KEY_LABEL_OVERRIDES = "label_overrides"
         const val KEY_SHOW_DOCK = "show_dock"

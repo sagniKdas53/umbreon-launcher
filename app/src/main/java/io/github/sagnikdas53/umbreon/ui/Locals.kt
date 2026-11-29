@@ -1,7 +1,11 @@
 package io.github.sagnikdas53.umbreon.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
+import io.github.sagnikdas53.umbreon.data.AppEntry
+import io.github.sagnikdas53.umbreon.data.BadgeStyle
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import io.github.sagnikdas53.umbreon.data.IconCache
@@ -10,6 +14,14 @@ import io.github.sagnikdas53.umbreon.data.UmbreonSettings
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.toArgb
+
+/** Unread counts to draw on icons, keyed `package/userSerial`. Empty when badges are off. */
+@Immutable
+data class BadgeDisplay(val counts: Map<String, Int> = emptyMap(), val style: BadgeStyle = BadgeStyle.DOT) {
+    fun countFor(entry: AppEntry): Int = counts["${entry.key.packageName}/${entry.key.userSerial}"] ?: 0
+}
+
+val LocalBadges = compositionLocalOf { BadgeDisplay() }
 
 val LocalIconCache = staticCompositionLocalOf<IconCache> {
     error("No IconCache provided")

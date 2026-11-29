@@ -19,4 +19,5 @@
     <string name="accessibility_service_label">Umbreon gestures</string>
     <string name="accessibility_summary">Lets home-screen gestures lock the screen or open notifications</string>
     <string name="accessibility_description">Umbreon uses this only to perform system actions you assign to home-screen gestures: lock the screen, show notifications or quick settings, and show recent apps. It cannot read anything on your screen, receives no events, and Umbreon has no network access, so nothing can be sent anywhere.</string>
+    <string name="badge_listener_label">Umbreon badges</string>
 </resources>

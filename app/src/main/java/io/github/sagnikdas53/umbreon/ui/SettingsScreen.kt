@@ -1,6 +1,9 @@
 package io.github.sagnikdas53.umbreon.ui
 
 import android.Manifest
+import io.github.sagnikdas53.umbreon.data.BadgeStyle
+import io.github.sagnikdas53.umbreon.system.BadgeListener
+import io.github.sagnikdas53.umbreon.system.Badges
 import androidx.compose.runtime.produceState
 import io.github.sagnikdas53.umbreon.UmbreonApp
 import io.github.sagnikdas53.umbreon.data.IconPackInfo
@@ -386,6 +389,42 @@ private fun SettingsList(
                     Toast.makeText(context, "Usage history cleared", Toast.LENGTH_SHORT).show()
                 },
             )
+        }
+
+        item { SectionHeader("Badges") }
+        item {
+            SwitchRow(
+                title = "Unread badges",
+                subtitle = "Needs notification access. Counts stay in memory on this phone.",
+                checked = settings.badges,
+                onCheckedChange = { value ->
+                    viewModel.update { it.copy(badges = value) }
+                    if (value) {
+                        if (BadgeListener.isGranted(context)) BadgeListener.rebind(context)
+                        else BadgeListener.openSettings(context)
+                    } else {
+                        Badges.clear()
+                    }
+                },
+            )
+        }
+        if (settings.badges) {
+            item {
+                ChoiceRow(
+                    title = "Badge style",
+                    options = BadgeStyle.entries,
+                    selected = settings.badgeStyle,
+                    labelOf = { if (it == BadgeStyle.DOT) "Dot" else "Number" },
+                    onSelect = { value -> viewModel.update { it.copy(badgeStyle = value) } },
+                )
+            }
+            item {
+                NavigationRow(
+                    title = "Notification access",
+                    subtitle = if (BadgeListener.isGranted(context)) "Granted" else "Not granted yet. Tap to allow Umbreon badges.",
+                    onClick = { BadgeListener.openSettings(context) },
+                )
+            }
         }
 
         item { SectionHeader("Gestures") }
