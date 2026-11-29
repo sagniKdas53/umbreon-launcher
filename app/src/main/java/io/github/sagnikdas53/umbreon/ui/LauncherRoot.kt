@@ -87,6 +87,7 @@ fun LauncherRoot(
     var showHomeMenu by remember { mutableStateOf(false) }
     var showWidgetManager by remember { mutableStateOf(false) }
     var showWidgetPicker by remember { mutableStateOf(false) }
+    var customizing by remember { mutableStateOf<AppEntry?>(null) }
     var appMenu by remember { mutableStateOf<Pair<AppEntry, AndroidRect?>?>(null) }
 
     // The settings file pickers are registered here rather than inside SettingsScreen so they
@@ -341,6 +342,17 @@ fun LauncherRoot(
             onDismiss = { appMenu = null },
             onToggleFavorite = { viewModel.toggleFavorite(entry) },
             onToggleHidden = { viewModel.toggleHidden(entry) },
+            onCustomize = { customizing = entry },
+        )
+    }
+
+    customizing?.let { entry ->
+        CustomizeAppDialog(
+            entry = entry,
+            iconSpec = iconSpec,
+            onRename = { name -> viewModel.rename(entry, name) },
+            onIcon = { icon -> viewModel.setIconOverride(entry, icon) },
+            onDismiss = { customizing = null },
         )
     }
 

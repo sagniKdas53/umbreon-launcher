@@ -1,6 +1,7 @@
 package io.github.sagnikdas53.umbreon.ui
 
 import android.app.Application
+import java.text.Collator
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.sagnikdas53.umbreon.UmbreonApp
@@ -23,6 +24,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 
@@ -36,7 +39,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     val settingsRepository: SettingsRepository = umbreon.settings
     val settings: StateFlow<UmbreonSettings> = umbreon.settings.state
-    val allApps: StateFlow<List<AppEntry>> = umbreon.apps.apps
+    /** Installed apps with the person's renames and icon choices applied. */
+    val allApps: StateFlow<List<AppEntry>> =
+        combine(
+            umbreon.apps.apps,
+            umbreon.settings.state.map { it.labelOverrides to it.iconOverrides }.distinctUntilChanged(),
+        ) { apps, (labels, icons) -> decorate(apps, labels, icons) }
+            .flowOn(Dispatchers.Default)
+            .stateIn(viewModelScope, SharingStarted.Eagerly, umbreon.apps.apps.value)
     val loading: StateFlow<Boolean> = umbreon.apps.loading
 
     private val _query = MutableStateFlow("")
@@ -100,6 +110,17 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             apps.filter { settings.isHidden(it.key) }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    fun rename(entry: AppEntry, label: String?) = update { settings ->
+        val id = entry.key.serialize()
+        val clean = label?.trim()?.takeIf { it.isNotEmpty() && it != entry.originalLabel }
+        settings.copy(labelOverrides = if (clean == null) settings.labelOverrides - id else settings.labelOverrides + (id to clean))
+    }
+
+    fun setIconOverride(entry: AppEntry, value: String?) = update { settings ->
+        val id = entry.key.serialize()
+        settings.copy(iconOverrides = if (value == null) settings.iconOverrides - id else settings.iconOverrides + (id to value))
+    }
+
     fun setQuery(value: String) {
         _query.value = value
     }
@@ -123,5 +144,19 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun update(transform: (UmbreonSettings) -> UmbreonSettings) {
         settingsRepository.update(transform)
+    }
+
+    private companion object {
+        fun decorate(apps: List<AppEntry>, labels: Map<String, String>, icons: Map<String, String>): List<AppEntry> {
+            if (labels.isEmpty() && icons.isEmpty()) return apps
+            val decorated = apps.map { entry ->
+                val id = entry.key.serialize()
+                entry.withOverrides(labels[id], icons[id])
+            }
+            if (labels.isEmpty()) return decorated
+            // Renamed apps move to where their new name sorts.
+            val collator = Collator.getInstance().apply { strength = Collator.SECONDARY }
+            return decorated.sortedWith { a, b -> collator.compare(a.label, b.label) }
+        }
     }
 }

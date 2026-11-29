@@ -1,6 +1,11 @@
 package io.github.sagnikdas53.umbreon.ui
 
 import android.Manifest
+import androidx.compose.runtime.produceState
+import io.github.sagnikdas53.umbreon.UmbreonApp
+import io.github.sagnikdas53.umbreon.data.IconPackInfo
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import android.widget.Toast
@@ -189,6 +194,21 @@ private fun SettingsList(
         }
 
         item { SectionHeader("Icons") }
+        item {
+            val packs by produceState(initialValue = emptyList<IconPackInfo>()) {
+                value = withContext(Dispatchers.IO) {
+                    (context.applicationContext as UmbreonApp).iconPacks.installed()
+                }
+            }
+            val options = listOf<IconPackInfo?>(null) + packs
+            ChoiceRow(
+                title = "Icon pack",
+                options = options,
+                selected = options.firstOrNull { it?.packageName == settings.iconPack },
+                labelOf = { it?.label ?: "None" },
+                onSelect = { pack -> viewModel.update { it.copy(iconPack = pack?.packageName) } },
+            )
+        }
         item {
             ChoiceRow(
                 title = "Icon shape",

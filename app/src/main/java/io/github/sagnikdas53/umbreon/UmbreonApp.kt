@@ -3,6 +3,7 @@ package io.github.sagnikdas53.umbreon
 import android.app.Application
 import io.github.sagnikdas53.umbreon.data.AppRepository
 import io.github.sagnikdas53.umbreon.data.IconCache
+import io.github.sagnikdas53.umbreon.data.IconPacks
 import io.github.sagnikdas53.umbreon.data.SettingsRepository
 import io.github.sagnikdas53.umbreon.data.UsageStore
 import kotlinx.coroutines.CoroutineScope
@@ -20,7 +21,8 @@ class UmbreonApp : Application() {
 
     val settings: SettingsRepository by lazy { SettingsRepository(this) }
     val apps: AppRepository by lazy { AppRepository(this, scope) }
-    val icons: IconCache by lazy { IconCache(this) }
+    val iconPacks: IconPacks by lazy { IconPacks(this) }
+    val icons: IconCache by lazy { IconCache(this, iconPacks) }
     val usage: UsageStore by lazy { UsageStore(this) }
 
     override fun onCreate() {

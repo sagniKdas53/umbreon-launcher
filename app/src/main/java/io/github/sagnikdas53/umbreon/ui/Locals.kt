@@ -25,13 +25,14 @@ fun rememberIconSpec(settings: UmbreonSettings): IconSpec {
     val foreground = MaterialTheme.colorScheme.onSecondaryContainer.toArgb()
     val background = MaterialTheme.colorScheme.secondaryContainer.toArgb()
     val sizePx = with(density) { (settings.iconSizeDp.dp.toPx() * 1.25f).toInt() }
-    return remember(sizePx, settings.iconShape, settings.themedIcons, foreground, background) {
+    return remember(sizePx, settings.iconShape, settings.themedIcons, foreground, background, settings.iconPack) {
         IconSpec(
             sizePx = sizePx,
             shape = settings.iconShape,
             themed = settings.themedIcons,
             themeForeground = foreground,
             themeBackground = background,
+            iconPack = settings.iconPack,
         )
     }
 }

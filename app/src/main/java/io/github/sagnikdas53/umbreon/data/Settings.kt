@@ -64,6 +64,12 @@ data class UmbreonSettings(
     /** Needs READ_CONTACTS. Matches are shown on screen only; nothing is stored or sent. */
     val searchContacts: Boolean = false,
     val gestures: Map<GestureType, GestureBinding> = GestureBinding.DEFAULTS,
+    /** Package of the chosen third-party icon pack, or null for the apps' own icons. */
+    val iconPack: String? = null,
+    /** App key -> `packPackage/drawableName`, set from the long-press menu. */
+    val iconOverrides: Map<String, String> = emptyMap(),
+    /** App key -> the name the person gave it. */
+    val labelOverrides: Map<String, String> = emptyMap(),
     val showDock: Boolean = true,
     val dockColumns: Int = 5,
     val showDockLabels: Boolean = false,
@@ -218,6 +224,9 @@ class SettingsRepository(context: Context) {
             searchCalculator = prefs.getBoolean(KEY_SEARCH_CALCULATOR, defaults.searchCalculator),
             searchContacts = prefs.getBoolean(KEY_SEARCH_CONTACTS, defaults.searchContacts),
             gestures = GestureBinding.decode(prefs.getString(KEY_GESTURES, null)),
+            iconPack = prefs.getString(KEY_ICON_PACK, null)?.takeIf { it.isNotBlank() },
+            iconOverrides = decodeMap(prefs.getString(KEY_ICON_OVERRIDES, null)),
+            labelOverrides = decodeMap(prefs.getString(KEY_LABEL_OVERRIDES, null)),
             showDock = prefs.getBoolean(KEY_SHOW_DOCK, defaults.showDock),
             dockColumns = prefs.getInt(KEY_DOCK_COLUMNS, defaults.dockColumns)
                 .coerceIn(MIN_DOCK_COLUMNS, MAX_DOCK_COLUMNS),
@@ -253,6 +262,9 @@ class SettingsRepository(context: Context) {
             putBoolean(KEY_SEARCH_CALCULATOR, settings.searchCalculator)
             putBoolean(KEY_SEARCH_CONTACTS, settings.searchContacts)
             putString(KEY_GESTURES, GestureBinding.encode(settings.gestures))
+            putString(KEY_ICON_PACK, settings.iconPack)
+            putString(KEY_ICON_OVERRIDES, encodeMap(settings.iconOverrides))
+            putString(KEY_LABEL_OVERRIDES, encodeMap(settings.labelOverrides))
             putBoolean(KEY_SHOW_DOCK, settings.showDock)
             putInt(KEY_DOCK_COLUMNS, settings.dockColumns)
             putBoolean(KEY_DOCK_LABELS, settings.showDockLabels)
@@ -289,6 +301,9 @@ class SettingsRepository(context: Context) {
         put("searchCalculator", current.searchCalculator)
         put("searchContacts", current.searchContacts)
         put("gestures", GestureBinding.encode(current.gestures))
+        put("iconPack", current.iconPack ?: "")
+        put("iconOverrides", JSONObject(current.iconOverrides))
+        put("labelOverrides", JSONObject(current.labelOverrides))
         put("showDock", current.showDock)
         put("dockColumns", current.dockColumns)
         put("showDockLabels", current.showDockLabels)
@@ -325,6 +340,9 @@ class SettingsRepository(context: Context) {
                 // before every query, so it does nothing until the person grants it here.
                 searchContacts = json.optBoolean("searchContacts", settings.searchContacts),
                 gestures = if (json.has("gestures")) GestureBinding.decode(json.optString("gestures")) else settings.gestures,
+                iconPack = if (json.has("iconPack")) json.optString("iconPack").takeIf { it.isNotBlank() } else settings.iconPack,
+                iconOverrides = json.optJSONObject("iconOverrides")?.toStringMap() ?: settings.iconOverrides,
+                labelOverrides = json.optJSONObject("labelOverrides")?.toStringMap() ?: settings.labelOverrides,
                 showDock = json.optBoolean("showDock", settings.showDock),
                 dockColumns = dockColumns,
                 showDockLabels = json.optBoolean("showDockLabels", settings.showDockLabels),
@@ -366,6 +384,9 @@ class SettingsRepository(context: Context) {
         const val KEY_SEARCH_CALCULATOR = "search_calculator"
         const val KEY_SEARCH_CONTACTS = "search_contacts"
         const val KEY_GESTURES = "gestures"
+        const val KEY_ICON_PACK = "icon_pack"
+        const val KEY_ICON_OVERRIDES = "icon_overrides"
+        const val KEY_LABEL_OVERRIDES = "label_overrides"
         const val KEY_SHOW_DOCK = "show_dock"
         const val KEY_DOCK_COLUMNS = "dock_columns"
         const val KEY_DOCK_LABELS = "dock_labels"
@@ -391,3 +412,18 @@ private inline fun <reified E : Enum<E>> JSONObject.readEnum(key: String, fallba
 
 private fun JSONArray.toStringList(): List<String> =
     (0 until length()).mapNotNull { optString(it, null)?.takeIf { value -> value.isNotBlank() } }
+
+private fun JSONObject.toStringMap(): Map<String, String> =
+    keys().asSequence().mapNotNull { key -> optString(key, "").takeIf { it.isNotBlank() }?.let { key to it } }.toMap()
+
+/** One `key<TAB>value` pair per line. Keys and values never contain tabs or newlines. */
+internal fun encodeMap(map: Map<String, String>): String =
+    map.entries.joinToString("\n") { (key, value) -> "$key\t${value.replace('\n', ' ').replace('\t', ' ')}" }
+
+internal fun decodeMap(text: String?): Map<String, String> {
+    if (text.isNullOrEmpty()) return emptyMap()
+    return text.split('\n').mapNotNull { line ->
+        val parts = line.split('\t', limit = 2)
+        if (parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) parts[0] to parts[1] else null
+    }.toMap()
+}

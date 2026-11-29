@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Star
@@ -59,6 +60,7 @@ fun AppActionsSheet(
     onDismiss: () -> Unit,
     onToggleFavorite: () -> Unit,
     onToggleHidden: () -> Unit,
+    onCustomize: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -144,6 +146,14 @@ fun AppActionsSheet(
                 icon = Icons.Default.Lock,
                 onClick = {
                     onToggleHidden()
+                    onDismiss()
+                },
+            )
+            SheetRow(
+                label = "Change name or icon",
+                icon = Icons.Default.Edit,
+                onClick = {
+                    onCustomize()
                     onDismiss()
                 },
             )

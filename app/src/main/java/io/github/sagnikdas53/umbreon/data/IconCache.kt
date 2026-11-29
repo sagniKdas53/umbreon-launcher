@@ -33,6 +33,8 @@ data class IconSpec(
     val themed: Boolean,
     val themeForeground: Int,
     val themeBackground: Int,
+    /** Package of the icon pack in use, or null. */
+    val iconPack: String? = null,
 )
 
 /**
@@ -42,7 +44,7 @@ data class IconSpec(
  * legacy icons are normalised onto a background of their own dominant colour, and work-profile
  * icons keep their badge. Results are cached in memory only; nothing is ever written to disk.
  */
-class IconCache(context: Context) {
+class IconCache(context: Context, private val packs: IconPacks) {
 
     private val appContext = context.applicationContext
     private val launcherApps = appContext.getSystemService(LauncherApps::class.java)
@@ -85,6 +87,10 @@ class IconCache(context: Context) {
 
     private fun render(entry: AppEntry, spec: IconSpec): ImageBitmap {
         val size = spec.sizePx.coerceAtLeast(1)
+
+        // An icon-pack drawable is already finished artwork: drawn as it is, never re-masked.
+        val packed = packIcon(entry, spec)
+        if (packed != null) return badged(entry, rasterize(packed, size), size)
         val raw = runCatching { entry.info.getIcon(densityDpi) }.getOrNull()
             ?: packageManager.defaultActivityIcon
 
@@ -100,6 +106,25 @@ class IconCache(context: Context) {
             else -> rasterize(source, size)
         }
 
+        return badged(entry, bitmap, size)
+    }
+
+    private fun packIcon(entry: AppEntry, spec: IconSpec): Drawable? {
+        entry.iconOverride?.let(IconPacks::splitOverride)?.let { (pack, name) ->
+            packs.drawable(pack, name, densityDpi)?.let { return it }
+        }
+        val pack = spec.iconPack ?: return null
+        return runCatching { packs.iconFor(pack, entry.key, densityDpi) }.getOrNull()
+    }
+
+    /** Renders one icon from a pack for the picker, unmasked. */
+    suspend fun loadPackIcon(pack: String, name: String, sizePx: Int): ImageBitmap? =
+        withContext(Dispatchers.Default) {
+            val drawable = packs.drawable(pack, name, densityDpi) ?: return@withContext null
+            rasterize(drawable, sizePx.coerceAtLeast(1)).asImageBitmap()
+        }
+
+    private fun badged(entry: AppEntry, bitmap: Bitmap, size: Int): ImageBitmap {
         if (!entry.isWork) return bitmap.asImageBitmap()
 
         val badged = runCatching {
@@ -217,9 +242,9 @@ class IconCache(context: Context) {
      * changing the component name renders fresh artwork instead of serving the old bitmap until
      * the process or an icon setting changes. The superseded entry is evicted by the LRU.
      */
-    private fun keyOf(entry: AppEntry, spec: IconSpec) = Key(entry.key, entry.version, spec)
+    private fun keyOf(entry: AppEntry, spec: IconSpec) = Key(entry.key, entry.version, spec, entry.iconOverride)
 
-    private data class Key(val app: AppKey, val version: Int, val spec: IconSpec)
+    private data class Key(val app: AppKey, val version: Int, val spec: IconSpec, val override: String?)
 
     private companion object {
         fun maxCacheBytes(): Int {
