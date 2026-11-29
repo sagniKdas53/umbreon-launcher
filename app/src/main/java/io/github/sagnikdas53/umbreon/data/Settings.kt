@@ -75,6 +75,16 @@ data class UmbreonSettings(
     /** Unread badges from the optional notification listener. Off until turned on. */
     val badges: Boolean = false,
     val badgeStyle: BadgeStyle = BadgeStyle.DOT,
+    /** Dock folders by id. A folder is on the dock when `folder:<id>` is in [favorites]. */
+    val folders: Map<String, Folder> = emptyMap(),
+    val folderShape: FolderShape = FolderShape.SQUIRCLE,
+    val sortFolders: Boolean = false,
+    /** Blocks pinning, folder edits and widget changes until switched off. */
+    val lockLayout: Boolean = false,
+    val homeSearchBar: Boolean = false,
+    val showDockHint: Boolean = true,
+    val dockBackgroundAlpha: Int = 0,
+    val markNewApps: Boolean = true,
     val showDock: Boolean = true,
     val dockColumns: Int = 5,
     val showDockLabels: Boolean = false,
@@ -89,6 +99,12 @@ data class UmbreonSettings(
 
     fun isFavorite(key: AppKey): Boolean = key.serialize() in favorites
     fun isHidden(key: AppKey): Boolean = key.serialize() in hidden
+
+    /** The dock folder holding [key], if any. */
+    fun folderOf(key: AppKey): String? {
+        val id = key.serialize()
+        return folders.entries.firstOrNull { id in it.value.apps }?.key
+    }
 
     fun gesture(type: GestureType): GestureBinding = gestures[type] ?: GestureBinding.NONE
 }
@@ -170,6 +186,40 @@ class SettingsRepository(context: Context) {
         settings.copy(dockColumns = columns, favorites = settings.favorites.take(columns))
     }
 
+    /** Puts [key] into folder [folderId], creating it on the dock (if there is room) when new. */
+    fun addToFolder(key: AppKey, folderId: String?, newName: String = "Folder") = update { settings ->
+        val app = key.serialize()
+        // An app lives in one place on the dock: out of any other folder and off the dock itself.
+        val cleaned = settings.folders.mapValues { (_, f) -> f.copy(apps = f.apps - app) }
+        val favorites = settings.favorites - app
+        if (folderId != null && folderId in cleaned) {
+            val folder = cleaned.getValue(folderId)
+            settings.copy(folders = cleaned + (folderId to folder.copy(apps = folder.apps + app)), favorites = favorites)
+        } else {
+            if (favorites.size >= settings.dockColumns) return@update settings
+            val id = System.currentTimeMillis().toString(36)
+            settings.copy(
+                folders = cleaned + (id to Folder(newName, listOf(app))),
+                favorites = favorites + Folder.dockId(id),
+            )
+        }
+    }
+
+    fun removeFromFolder(key: AppKey) = update { settings ->
+        val app = key.serialize()
+        settings.copy(folders = settings.folders.mapValues { (_, f) -> f.copy(apps = f.apps - app) })
+    }
+
+    fun renameFolder(folderId: String, name: String) = update { settings ->
+        val folder = settings.folders[folderId] ?: return@update settings
+        settings.copy(folders = settings.folders + (folderId to folder.copy(name = name.trim().ifBlank { "Folder" })))
+    }
+
+    /** Removes the folder from the dock. The apps themselves stay in the drawer. */
+    fun deleteFolder(folderId: String) = update { settings ->
+        settings.copy(folders = settings.folders - folderId, favorites = settings.favorites - Folder.dockId(folderId))
+    }
+
     fun toggleHidden(key: AppKey) = update { settings ->
         val id = key.serialize()
         if (id in settings.hidden) {
@@ -234,6 +284,14 @@ class SettingsRepository(context: Context) {
             labelOverrides = decodeMap(prefs.getString(KEY_LABEL_OVERRIDES, null)),
             badges = prefs.getBoolean(KEY_BADGES, defaults.badges),
             badgeStyle = prefs.readEnum(KEY_BADGE_STYLE, defaults.badgeStyle),
+            folders = Folder.decode(prefs.getString(KEY_FOLDERS, null)),
+            folderShape = prefs.readEnum(KEY_FOLDER_SHAPE, defaults.folderShape),
+            sortFolders = prefs.getBoolean(KEY_SORT_FOLDERS, defaults.sortFolders),
+            lockLayout = prefs.getBoolean(KEY_LOCK_LAYOUT, defaults.lockLayout),
+            homeSearchBar = prefs.getBoolean(KEY_HOME_SEARCH, defaults.homeSearchBar),
+            showDockHint = prefs.getBoolean(KEY_DOCK_HINT, defaults.showDockHint),
+            dockBackgroundAlpha = prefs.getInt(KEY_DOCK_ALPHA, defaults.dockBackgroundAlpha).coerceIn(0, 100),
+            markNewApps = prefs.getBoolean(KEY_MARK_NEW, defaults.markNewApps),
             showDock = prefs.getBoolean(KEY_SHOW_DOCK, defaults.showDock),
             dockColumns = prefs.getInt(KEY_DOCK_COLUMNS, defaults.dockColumns)
                 .coerceIn(MIN_DOCK_COLUMNS, MAX_DOCK_COLUMNS),
@@ -274,6 +332,14 @@ class SettingsRepository(context: Context) {
             putString(KEY_LABEL_OVERRIDES, encodeMap(settings.labelOverrides))
             putBoolean(KEY_BADGES, settings.badges)
             putString(KEY_BADGE_STYLE, settings.badgeStyle.name)
+            putString(KEY_FOLDERS, Folder.encode(settings.folders))
+            putString(KEY_FOLDER_SHAPE, settings.folderShape.name)
+            putBoolean(KEY_SORT_FOLDERS, settings.sortFolders)
+            putBoolean(KEY_LOCK_LAYOUT, settings.lockLayout)
+            putBoolean(KEY_HOME_SEARCH, settings.homeSearchBar)
+            putBoolean(KEY_DOCK_HINT, settings.showDockHint)
+            putInt(KEY_DOCK_ALPHA, settings.dockBackgroundAlpha)
+            putBoolean(KEY_MARK_NEW, settings.markNewApps)
             putBoolean(KEY_SHOW_DOCK, settings.showDock)
             putInt(KEY_DOCK_COLUMNS, settings.dockColumns)
             putBoolean(KEY_DOCK_LABELS, settings.showDockLabels)
@@ -315,6 +381,14 @@ class SettingsRepository(context: Context) {
         put("labelOverrides", JSONObject(current.labelOverrides))
         put("badges", current.badges)
         put("badgeStyle", current.badgeStyle.name)
+        put("folders", JSONObject(Folder.encode(current.folders)))
+        put("folderShape", current.folderShape.name)
+        put("sortFolders", current.sortFolders)
+        put("lockLayout", current.lockLayout)
+        put("homeSearchBar", current.homeSearchBar)
+        put("showDockHint", current.showDockHint)
+        put("dockBackgroundAlpha", current.dockBackgroundAlpha)
+        put("markNewApps", current.markNewApps)
         put("showDock", current.showDock)
         put("dockColumns", current.dockColumns)
         put("showDockLabels", current.showDockLabels)
@@ -356,6 +430,14 @@ class SettingsRepository(context: Context) {
                 labelOverrides = json.optJSONObject("labelOverrides")?.toStringMap() ?: settings.labelOverrides,
                 badges = json.optBoolean("badges", settings.badges),
                 badgeStyle = json.readEnum("badgeStyle", settings.badgeStyle),
+                folders = json.optJSONObject("folders")?.let { Folder.decode(it.toString()) } ?: settings.folders,
+                folderShape = json.readEnum("folderShape", settings.folderShape),
+                sortFolders = json.optBoolean("sortFolders", settings.sortFolders),
+                lockLayout = json.optBoolean("lockLayout", settings.lockLayout),
+                homeSearchBar = json.optBoolean("homeSearchBar", settings.homeSearchBar),
+                showDockHint = json.optBoolean("showDockHint", settings.showDockHint),
+                dockBackgroundAlpha = json.optInt("dockBackgroundAlpha", settings.dockBackgroundAlpha).coerceIn(0, 100),
+                markNewApps = json.optBoolean("markNewApps", settings.markNewApps),
                 showDock = json.optBoolean("showDock", settings.showDock),
                 dockColumns = dockColumns,
                 showDockLabels = json.optBoolean("showDockLabels", settings.showDockLabels),
@@ -399,6 +481,14 @@ class SettingsRepository(context: Context) {
         const val KEY_GESTURES = "gestures"
         const val KEY_ICON_PACK = "icon_pack"
         const val KEY_BADGES = "badges"
+        const val KEY_FOLDERS = "folders"
+        const val KEY_FOLDER_SHAPE = "folder_shape"
+        const val KEY_SORT_FOLDERS = "sort_folders"
+        const val KEY_LOCK_LAYOUT = "lock_layout"
+        const val KEY_HOME_SEARCH = "home_search"
+        const val KEY_DOCK_HINT = "dock_hint"
+        const val KEY_DOCK_ALPHA = "dock_alpha"
+        const val KEY_MARK_NEW = "mark_new"
         const val KEY_BADGE_STYLE = "badge_style"
         const val KEY_ICON_OVERRIDES = "icon_overrides"
         const val KEY_LABEL_OVERRIDES = "label_overrides"

@@ -5,6 +5,7 @@ import io.github.sagnikdas53.umbreon.data.AppRepository
 import io.github.sagnikdas53.umbreon.data.IconCache
 import io.github.sagnikdas53.umbreon.data.IconPacks
 import io.github.sagnikdas53.umbreon.data.SettingsRepository
+import io.github.sagnikdas53.umbreon.data.SeenStore
 import io.github.sagnikdas53.umbreon.data.UsageStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,6 +25,7 @@ class UmbreonApp : Application() {
     val iconPacks: IconPacks by lazy { IconPacks(this) }
     val icons: IconCache by lazy { IconCache(this, iconPacks) }
     val usage: UsageStore by lazy { UsageStore(this) }
+    val seen: SeenStore by lazy { SeenStore(this) }
 
     override fun onCreate() {
         super.onCreate()

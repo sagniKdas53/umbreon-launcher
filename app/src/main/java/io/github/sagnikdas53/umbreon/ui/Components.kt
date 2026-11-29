@@ -137,8 +137,9 @@ fun AppTile(
     ) {
         BadgedIcon(entry, spec, iconSizeDp)
         if (showLabel) {
+            val isNew = entry.key.serialize() in LocalNewApps.current
             Text(
-                text = entry.label,
+                text = if (isNew) "• ${entry.label}" else entry.label,
                 style = MaterialTheme.typography.labelMedium.copy(
                     shadow = if (labelShadow) {
                         Shadow(color = Color.Black.copy(alpha = 0.65f), offset = Offset(0f, 1f), blurRadius = 4f)

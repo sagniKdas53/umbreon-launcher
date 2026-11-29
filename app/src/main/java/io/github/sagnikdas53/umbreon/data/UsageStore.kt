@@ -72,3 +72,30 @@ class UsageStore(context: Context) {
         }
     }
 }
+
+/**
+ * Which recently installed apps have been opened, so the drawer's "new" marker goes away after
+ * the first launch. Entries older than [NEW_FOR_MS] are dropped. Device-only, never exported.
+ */
+class SeenStore(context: Context) {
+    private val prefs = context.applicationContext.getSharedPreferences("umbreon_seen", Context.MODE_PRIVATE)
+    private val _opened = MutableStateFlow(read())
+    val opened: StateFlow<Set<String>> = _opened.asStateFlow()
+
+    fun markOpened(key: AppKey, now: Long = System.currentTimeMillis()) {
+        val id = key.serialize()
+        prefs.edit().putLong(id, now).apply()
+        _opened.value = _opened.value + id
+    }
+
+    private fun read(): Set<String> {
+        val cutoff = System.currentTimeMillis() - NEW_FOR_MS
+        val stale = prefs.all.filter { (it.value as? Long ?: 0L) < cutoff }.keys
+        if (stale.isNotEmpty()) prefs.edit().apply { stale.forEach(::remove) }.apply()
+        return prefs.all.keys - stale
+    }
+
+    companion object {
+        const val NEW_FOR_MS = 3L * 86_400_000L
+    }
+}

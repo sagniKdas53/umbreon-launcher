@@ -23,6 +23,9 @@ data class BadgeDisplay(val counts: Map<String, Int> = emptyMap(), val style: Ba
 
 val LocalBadges = compositionLocalOf { BadgeDisplay() }
 
+/** Serialised keys of apps to mark as new in the drawer. */
+val LocalNewApps = compositionLocalOf { emptySet<String>() }
+
 val LocalIconCache = staticCompositionLocalOf<IconCache> {
     error("No IconCache provided")
 }

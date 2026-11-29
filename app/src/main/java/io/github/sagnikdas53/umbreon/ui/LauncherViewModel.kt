@@ -7,6 +7,9 @@ import androidx.lifecycle.viewModelScope
 import io.github.sagnikdas53.umbreon.UmbreonApp
 import io.github.sagnikdas53.umbreon.data.AppEntry
 import io.github.sagnikdas53.umbreon.data.AppSearch
+import io.github.sagnikdas53.umbreon.data.DockItem
+import io.github.sagnikdas53.umbreon.data.Folder
+import io.github.sagnikdas53.umbreon.data.SeenStore
 import io.github.sagnikdas53.umbreon.system.Badges
 import io.github.sagnikdas53.umbreon.data.Calculator
 import io.github.sagnikdas53.umbreon.data.ContactsSearch
@@ -101,16 +104,35 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun recordLaunch(entry: AppEntry) {
         if (settings.value.trackUsage) umbreon.usage.recordLaunch(entry.key)
+        if (entry.key.serialize() in newApps.value) umbreon.seen.markOpened(entry.key)
     }
 
     fun clearUsage() = umbreon.usage.clear()
 
     /** Dock contents, in the order the user pinned them, skipping apps that are gone. */
-    val favorites: StateFlow<List<AppEntry>> =
-        combine(allApps, settings) { apps, settings ->
-            val byKey = apps.associateBy { it.key }
-            settings.favoriteKeys.mapNotNull { byKey[it] }
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val dock: StateFlow<List<DockItem>> =
+        combine(allApps, settings) { apps, settings -> buildDock(apps, settings) }
+            .flowOn(Dispatchers.Default)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Apps installed in the last few days and not opened since, marked in the drawer. */
+    val newApps: StateFlow<Set<String>> =
+        combine(allApps, settings, umbreon.seen.opened) { apps, settings, opened ->
+            if (!settings.markNewApps) return@combine emptySet()
+            val cutoff = System.currentTimeMillis() - SeenStore.NEW_FOR_MS
+            apps.asSequence()
+                .filter { runCatching { it.info.firstInstallTime }.getOrDefault(0L) > cutoff }
+                .map { it.key.serialize() }
+                .filterNot { it in opened }
+                .toSet()
+        }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    fun addToFolder(entry: AppEntry, folderId: String?, name: String = "Folder") =
+        settingsRepository.addToFolder(entry.key, folderId, name)
+
+    fun removeFromFolder(entry: AppEntry) = settingsRepository.removeFromFolder(entry.key)
+    fun renameFolder(id: String, name: String) = settingsRepository.renameFolder(id, name)
+    fun deleteFolder(id: String) = settingsRepository.deleteFolder(id)
 
     val hiddenApps: StateFlow<List<AppEntry>> =
         combine(allApps, settings) { apps, settings ->
@@ -154,6 +176,21 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     private companion object {
+        fun buildDock(apps: List<AppEntry>, settings: UmbreonSettings): List<DockItem> {
+            val byKey = apps.associateBy { it.key.serialize() }
+            return settings.favorites.mapNotNull { id ->
+                val folderId = Folder.idOf(id)
+                if (folderId == null) {
+                    byKey[id]?.let { DockItem.App(it) }
+                } else {
+                    val folder = settings.folders[folderId] ?: return@mapNotNull null
+                    var members = folder.apps.mapNotNull { byKey[it] }
+                    if (settings.sortFolders) members = members.sortedBy { it.label.lowercase() }
+                    DockItem.Group(folderId, folder.name, members)
+                }
+            }
+        }
+
         fun decorate(apps: List<AppEntry>, labels: Map<String, String>, icons: Map<String, String>): List<AppEntry> {
             if (labels.isEmpty() && icons.isEmpty()) return apps
             val decorated = apps.map { entry ->

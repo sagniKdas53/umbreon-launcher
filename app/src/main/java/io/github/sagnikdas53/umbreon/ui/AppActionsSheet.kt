@@ -41,6 +41,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.sagnikdas53.umbreon.R
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.IconButton
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -66,6 +67,8 @@ fun AppActionsSheet(
     onToggleFavorite: () -> Unit,
     onToggleHidden: () -> Unit,
     onCustomize: () -> Unit = {},
+    onAddToFolder: () -> Unit = {},
+    onRemoveFromFolder: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -176,14 +179,36 @@ fun AppActionsSheet(
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
 
-            SheetRow(
-                label = stringResource(if (isFavorite) R.string.unpin_from_dock else R.string.pin_to_dock),
-                icon = Icons.Default.Star,
-                onClick = {
-                    onToggleFavorite()
-                    onDismiss()
-                },
-            )
+            val folderId = settings.folderOf(entry.key)
+            if (!settings.lockLayout) {
+                SheetRow(
+                    label = stringResource(if (isFavorite) R.string.unpin_from_dock else R.string.pin_to_dock),
+                    icon = Icons.Default.Star,
+                    onClick = {
+                        onToggleFavorite()
+                        onDismiss()
+                    },
+                )
+                if (folderId != null) {
+                    SheetRow(
+                        label = "Remove from ${settings.folders[folderId]?.name ?: "folder"}",
+                        icon = Icons.Default.Close,
+                        onClick = {
+                            onRemoveFromFolder()
+                            onDismiss()
+                        },
+                    )
+                } else {
+                    SheetRow(
+                        label = "Add to a dock folder",
+                        icon = Icons.Default.Add,
+                        onClick = {
+                            onAddToFolder()
+                            onDismiss()
+                        },
+                    )
+                }
+            }
             SheetRow(
                 label = stringResource(if (isHidden) R.string.unhide_app else R.string.hide_app),
                 icon = Icons.Default.Lock,

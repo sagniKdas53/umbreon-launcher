@@ -1,6 +1,7 @@
 package io.github.sagnikdas53.umbreon.ui
 
 import android.Manifest
+import io.github.sagnikdas53.umbreon.data.FolderShape
 import io.github.sagnikdas53.umbreon.data.BadgeStyle
 import io.github.sagnikdas53.umbreon.system.BadgeListener
 import io.github.sagnikdas53.umbreon.system.Badges
@@ -251,6 +252,54 @@ private fun SettingsList(
         item { SectionHeader("Home screen") }
         item {
             SwitchRow(
+                title = "Lock layout",
+                subtitle = "Stop pinning, folder changes and widget edits by accident",
+                checked = settings.lockLayout,
+                onCheckedChange = { value -> viewModel.update { it.copy(lockLayout = value) } },
+            )
+        }
+        item {
+            SwitchRow(
+                title = "Search bar",
+                subtitle = "A search bar above the dock that opens the drawer ready to type",
+                checked = settings.homeSearchBar,
+                onCheckedChange = { value -> viewModel.update { it.copy(homeSearchBar = value) } },
+            )
+        }
+        item {
+            SwitchRow(
+                title = "Hint when the dock is empty",
+                checked = settings.showDockHint,
+                onCheckedChange = { value -> viewModel.update { it.copy(showDockHint = value) } },
+            )
+        }
+        item {
+            StepperRow(
+                title = "Dock background",
+                value = settings.dockBackgroundAlpha,
+                range = 0..100,
+                onValueChange = { value -> viewModel.update { it.copy(dockBackgroundAlpha = value) } },
+                format = { if (it == 0) "Off" else "$it%" },
+            )
+        }
+        item {
+            ChoiceRow(
+                title = "Folder shape",
+                options = FolderShape.entries,
+                selected = settings.folderShape,
+                labelOf = { it.name.lowercase().replaceFirstChar(Char::uppercase) },
+                onSelect = { value -> viewModel.update { it.copy(folderShape = value) } },
+            )
+        }
+        item {
+            SwitchRow(
+                title = "Sort folders A to Z",
+                checked = settings.sortFolders,
+                onCheckedChange = { value -> viewModel.update { it.copy(sortFolders = value) } },
+            )
+        }
+        item {
+            SwitchRow(
                 title = "Clock",
                 checked = settings.showClock,
                 onCheckedChange = { value -> viewModel.update { it.copy(showClock = value) } },
@@ -315,6 +364,14 @@ private fun SettingsList(
         }
 
         item { SectionHeader("App drawer") }
+        item {
+            SwitchRow(
+                title = "Mark new apps",
+                subtitle = "A dot before apps installed in the last three days, until you open them",
+                checked = settings.markNewApps,
+                onCheckedChange = { value -> viewModel.update { it.copy(markNewApps = value) } },
+            )
+        }
         item {
             StepperRow(
                 title = "Columns",

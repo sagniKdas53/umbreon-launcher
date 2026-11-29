@@ -37,6 +37,8 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.sagnikdas53.umbreon.data.AppEntry
 import io.github.sagnikdas53.umbreon.data.AppKey
+import io.github.sagnikdas53.umbreon.data.DockItem
+import io.github.sagnikdas53.umbreon.data.Folder
 import io.github.sagnikdas53.umbreon.data.GestureAction
 import io.github.sagnikdas53.umbreon.data.GestureType
 import io.github.sagnikdas53.umbreon.system.UmbreonAccessibilityService
@@ -69,7 +71,8 @@ fun LauncherRoot(
     val keyboard = LocalSoftwareKeyboardController.current
 
     val settings by viewModel.settings.collectAsStateWithLifecycle()
-    val favorites by viewModel.favorites.collectAsStateWithLifecycle()
+    val dock by viewModel.dock.collectAsStateWithLifecycle()
+    val newApps by viewModel.newApps.collectAsStateWithLifecycle()
     val results by viewModel.searchResults.collectAsStateWithLifecycle()
     val hiddenApps by viewModel.hiddenApps.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
@@ -89,6 +92,9 @@ fun LauncherRoot(
     var showHomeMenu by remember { mutableStateOf(false) }
     var showWidgetManager by remember { mutableStateOf(false) }
     var showWidgetPicker by remember { mutableStateOf(false) }
+    var openFolder by remember { mutableStateOf<String?>(null) }
+    var folderMenu by remember { mutableStateOf<DockItem.Group?>(null) }
+    var addingToFolder by remember { mutableStateOf<AppEntry?>(null) }
     var customizing by remember { mutableStateOf<AppEntry?>(null) }
     var appMenu by remember { mutableStateOf<Pair<AppEntry, AndroidRect?>?>(null) }
 
@@ -268,7 +274,7 @@ fun LauncherRoot(
         controllerCompat.isAppearanceLightNavigationBars = lightIcons
     }
 
-    CompositionLocalProvider(LocalBadges provides badges) {
+    CompositionLocalProvider(LocalBadges provides badges, LocalNewApps provides newApps) {
     Box(Modifier.fillMaxSize().onSizeChanged { rootHeight = it.height }) {
         BottomSheetScaffold(
             scaffoldState = scaffoldState,
@@ -307,7 +313,13 @@ fun LauncherRoot(
             HomeScreen(
                 modifier = Modifier.graphicsLayer { alpha = homeAlpha() },
                 settings = settings,
-                favorites = favorites,
+                dock = dock,
+                onFolderClick = { folder -> openFolder = folder.folderId },
+                onFolderLongClick = { folder -> if (!settings.lockLayout) folderMenu = folder },
+                onSearchClick = {
+                    keyboardRequested = true
+                    openDrawer()
+                },
                 iconSpec = iconSpec,
                 controller = controller,
                 onGesture = ::runGesture,
@@ -348,6 +360,43 @@ fun LauncherRoot(
             onToggleFavorite = { viewModel.toggleFavorite(entry) },
             onToggleHidden = { viewModel.toggleHidden(entry) },
             onCustomize = { customizing = entry },
+            onAddToFolder = { addingToFolder = entry },
+            onRemoveFromFolder = { viewModel.removeFromFolder(entry) },
+        )
+    }
+
+    openFolder?.let { id ->
+        val folder = dock.firstOrNull { it is DockItem.Group && it.folderId == id } as? DockItem.Group
+        if (folder == null) {
+            openFolder = null
+        } else {
+            FolderSheet(
+                folder = folder,
+                spec = iconSpec,
+                iconSizeDp = settings.iconSizeDp,
+                showLabels = true,
+                onAppClick = { entry, bounds -> openApp(entry, bounds) },
+                onAppLongClick = { entry, bounds -> appMenu = entry to bounds },
+                onDismiss = { openFolder = null },
+            )
+        }
+    }
+
+    folderMenu?.let { folder ->
+        FolderMenuDialog(
+            folder = folder,
+            onRename = { name -> viewModel.renameFolder(folder.folderId, name) },
+            onDelete = { viewModel.deleteFolder(folder.folderId) },
+            onDismiss = { folderMenu = null },
+        )
+    }
+
+    addingToFolder?.let { entry ->
+        AddToFolderDialog(
+            folders = settings.folders.filterKeys { Folder.dockId(it) in settings.favorites },
+            dockFull = settings.favorites.size >= settings.dockColumns,
+            onPick = { id, name -> viewModel.addToFolder(entry, id, name) },
+            onDismiss = { addingToFolder = null },
         )
     }
 
@@ -363,6 +412,7 @@ fun LauncherRoot(
 
     if (showHomeMenu) {
         HomeMenuSheet(
+            layoutLocked = settings.lockLayout,
             onDismiss = { showHomeMenu = false },
             onManageWidgets = { showWidgetManager = true },
             onOpenSettings = { showSettings = true },

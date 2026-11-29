@@ -56,6 +56,7 @@ import kotlinx.coroutines.withContext
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeMenuSheet(
+    layoutLocked: Boolean = false,
     onDismiss: () -> Unit,
     onManageWidgets: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -63,14 +64,16 @@ fun HomeMenuSheet(
     val context = LocalContext.current
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState()) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
-            SheetRow(
-                label = stringResource(R.string.widgets),
-                icon = Icons.Default.Add,
-                onClick = {
-                    onDismiss()
-                    onManageWidgets()
-                },
-            )
+            if (!layoutLocked) {
+                SheetRow(
+                    label = stringResource(R.string.widgets),
+                    icon = Icons.Default.Add,
+                    onClick = {
+                        onDismiss()
+                        onManageWidgets()
+                    },
+                )
+            }
             SheetRow(
                 label = stringResource(R.string.wallpaper),
                 icon = UmbreonIcons.Wallpaper,
