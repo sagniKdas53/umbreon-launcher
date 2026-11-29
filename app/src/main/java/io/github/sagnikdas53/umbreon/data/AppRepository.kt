@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.LauncherApps
+import android.content.pm.ShortcutInfo
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -16,6 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -39,6 +41,13 @@ class AppRepository(
 
     private val _apps = MutableStateFlow<List<AppEntry>>(emptyList())
     val apps: StateFlow<List<AppEntry>> = _apps.asStateFlow()
+
+    /**
+     * Bumped when any app's shortcuts change and on every reload, so pinned shortcuts are resolved
+     * again even when the app list itself compares equal.
+     */
+    private val _shortcutGeneration = MutableStateFlow(0)
+    val shortcutGeneration: StateFlow<Int> = _shortcutGeneration.asStateFlow()
 
     private val _loading = MutableStateFlow(true)
     val loading: StateFlow<Boolean> = _loading.asStateFlow()
@@ -77,6 +86,10 @@ class AppRepository(
 
         override fun onPackagesUnsuspended(names: Array<out String>?, user: UserHandle) =
             invalidate(user, names)
+
+        override fun onShortcutsChanged(packageName: String, shortcuts: MutableList<ShortcutInfo>, user: UserHandle) {
+            _shortcutGeneration.update { it + 1 }
+        }
     }
 
     private val profileReceiver = object : BroadcastReceiver() {
@@ -126,6 +139,7 @@ class AppRepository(
                 val loaded = query()
                 _apps.value = loaded
                 _loading.value = false
+                _shortcutGeneration.update { it + 1 }
             }
         }
     }
