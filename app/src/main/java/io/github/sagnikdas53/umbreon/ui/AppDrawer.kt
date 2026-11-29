@@ -399,8 +399,9 @@ private fun AppListRow(
             .padding(horizontal = 8.dp, vertical = 6.dp),
     ) {
         BadgedIcon(entry, spec, iconSizeDp)
+        val isNew = entry.key.serialize() in LocalNewApps.current
         Text(
-            entry.label,
+            if (isNew) "• ${entry.label}" else entry.label,
             style = MaterialTheme.typography.bodyLarge,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
