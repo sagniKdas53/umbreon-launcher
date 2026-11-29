@@ -1,5 +1,12 @@
 package io.github.sagnikdas53.umbreon.ui
 
+import android.Manifest
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import io.github.sagnikdas53.umbreon.data.ContactsSearch
+import io.github.sagnikdas53.umbreon.data.DrawerLayout
+import io.github.sagnikdas53.umbreon.data.EnterAction
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
@@ -126,6 +133,14 @@ private fun SettingsList(
 ) {
     val context = LocalContext.current
     val version = rememberVersionName()
+
+    // Contact search is the only feature here that needs a runtime permission. It is switched on
+    // only once the person grants it, and the permission is checked again before every query.
+    val contactsPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) viewModel.update { it.copy(searchContacts = true) }
+    }
 
     LazyColumn(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
         item { SectionHeader("Look") }
@@ -297,6 +312,91 @@ private fun SettingsList(
                 title = "Hidden apps",
                 subtitle = if (hiddenCount == 0) "None" else "$hiddenCount hidden",
                 onClick = onOpenHidden,
+            )
+        }
+
+        item {
+            ChoiceRow(
+                title = "Layout",
+                options = DrawerLayout.entries,
+                selected = settings.drawerLayout,
+                labelOf = { if (it == DrawerLayout.GRID) "Grid" else "List" },
+                onSelect = { value -> viewModel.update { it.copy(drawerLayout = value) } },
+            )
+        }
+        item {
+            SwitchRow(
+                title = "A to Z index",
+                subtitle = "Letters along the edge to jump through your apps",
+                checked = settings.showDrawerIndex,
+                onCheckedChange = { value -> viewModel.update { it.copy(showDrawerIndex = value) } },
+            )
+        }
+        item {
+            SwitchRow(
+                title = "Frequently used apps",
+                subtitle = "Counts launches on this phone only. Turning it off keeps nothing new.",
+                checked = settings.trackUsage,
+                onCheckedChange = { value -> viewModel.update { it.copy(trackUsage = value) } },
+            )
+        }
+        item {
+            NavigationRow(
+                title = "Clear usage history",
+                subtitle = "Forget every launch counted so far",
+                onClick = {
+                    viewModel.clearUsage()
+                    Toast.makeText(context, "Usage history cleared", Toast.LENGTH_SHORT).show()
+                },
+            )
+        }
+
+        item { SectionHeader("Search") }
+        item {
+            SwitchRow(
+                title = "Include hidden apps",
+                subtitle = "Hidden apps stay out of the drawer but can still be found by name",
+                checked = settings.searchHiddenApps,
+                onCheckedChange = { value -> viewModel.update { it.copy(searchHiddenApps = value) } },
+            )
+        }
+        item {
+            ChoiceRow(
+                title = "Enter key",
+                options = EnterAction.entries,
+                selected = settings.enterAction,
+                labelOf = { if (it == EnterAction.OPEN_FIRST) "Open the first result" else "Close the keyboard" },
+                onSelect = { value -> viewModel.update { it.copy(enterAction = value) } },
+            )
+        }
+        item {
+            SwitchRow(
+                title = "Calculator",
+                subtitle = "Type a sum like 12*7 to see the answer",
+                checked = settings.searchCalculator,
+                onCheckedChange = { value -> viewModel.update { it.copy(searchCalculator = value) } },
+            )
+        }
+        item {
+            SwitchRow(
+                title = "System settings",
+                subtitle = "Find pages like Wi-Fi or Battery",
+                checked = settings.searchSystemSettings,
+                onCheckedChange = { value -> viewModel.update { it.copy(searchSystemSettings = value) } },
+            )
+        }
+        item {
+            SwitchRow(
+                title = "Contacts",
+                subtitle = "Needs contacts permission. Matches are shown here only, never stored or sent.",
+                checked = settings.searchContacts && ContactsSearch.isPermitted(context),
+                onCheckedChange = { value ->
+                    when {
+                        !value -> viewModel.update { it.copy(searchContacts = false) }
+                        ContactsSearch.isPermitted(context) -> viewModel.update { it.copy(searchContacts = true) }
+                        else -> contactsPermission.launch(Manifest.permission.READ_CONTACTS)
+                    }
+                },
             )
         }
 

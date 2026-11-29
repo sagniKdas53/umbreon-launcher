@@ -16,6 +16,13 @@
     <uses-permission android:name="android.permission.BIND_APPWIDGET"
         tools:ignore="ProtectedPermissions" />
 
+    <!--
+      Optional, off until the person turns on contact search, which asks for it then. Contacts are
+      shown in the drawer and never stored, exported or sent; with no network permission there is
+      nowhere to send them.
+    -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 
     <!--

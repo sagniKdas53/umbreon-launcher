@@ -67,6 +67,8 @@ fun LauncherRoot(
     val results by viewModel.searchResults.collectAsStateWithLifecycle()
     val hiddenApps by viewModel.hiddenApps.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
+    val extras by viewModel.searchExtras.collectAsStateWithLifecycle()
+    val frequent by viewModel.frequentApps.collectAsStateWithLifecycle()
 
     val iconSpec = rememberIconSpec(settings)
 
@@ -143,6 +145,7 @@ fun LauncherRoot(
 
     fun openApp(entry: AppEntry, bounds: AndroidRect?) {
         LauncherActions.launch(context, entry, bounds?.takeIf { !it.isEmpty }, view)
+        viewModel.recordLaunch(entry)
         closeDrawer()
         viewModel.clearQuery()
     }
@@ -230,6 +233,12 @@ fun LauncherRoot(
                     onOpenSettings = {
                         closeDrawer()
                         showSettings = true
+                    },
+                    extras = extras,
+                    frequent = frequent,
+                    onExtraOpened = {
+                        closeDrawer()
+                        viewModel.clearQuery()
                     },
                 )
             },

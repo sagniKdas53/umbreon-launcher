@@ -1,25 +1,43 @@
 package io.github.sagnikdas53.umbreon.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
@@ -30,25 +48,49 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.sagnikdas53.umbreon.R
 import io.github.sagnikdas53.umbreon.data.AppEntry
+import io.github.sagnikdas53.umbreon.data.ContactMatch
+import io.github.sagnikdas53.umbreon.data.DrawerLayout
+import io.github.sagnikdas53.umbreon.data.EnterAction
 import io.github.sagnikdas53.umbreon.data.IconSpec
+import io.github.sagnikdas53.umbreon.data.LauncherActions
+import io.github.sagnikdas53.umbreon.data.SearchExtras
+import io.github.sagnikdas53.umbreon.data.SettingsShortcut
 import io.github.sagnikdas53.umbreon.data.UmbreonSettings
+import kotlinx.coroutines.launch
 import android.graphics.Rect as AndroidRect
 
 /**
- * The app drawer: a search field and an alphabetical grid. Pressing enter opens the top result,
- * which makes the drawer usable one-handed without ever looking at the grid.
+ * The app drawer: a search field over an alphabetical grid or list. Above the apps it can show
+ * frequently used apps (empty query) or a calculation, settings pages and contacts (while typing).
+ * Pressing enter opens the top result, which makes the drawer usable one-handed.
  */
 @Composable
 fun AppDrawer(
@@ -62,10 +104,15 @@ fun AppDrawer(
     onAppLongClick: (AppEntry, AndroidRect) -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    extras: SearchExtras = SearchExtras.NONE,
+    frequent: List<AppEntry> = emptyList(),
+    onExtraOpened: () -> Unit = {},
 ) {
+    val context = LocalContext.current
     val gridState = rememberLazyGridState()
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(autoFocus) {
         if (autoFocus) {
@@ -77,6 +124,20 @@ fun AppDrawer(
     // Any new search starts at the top of the results.
     LaunchedEffect(query) {
         if (gridState.firstVisibleItemIndex > 0) gridState.scrollToItem(0)
+    }
+
+    val searching = query.isNotBlank()
+    val showFrequent = !searching && frequent.isNotEmpty()
+    val isList = settings.drawerLayout == DrawerLayout.LIST
+
+    fun openSettingsPage(shortcut: SettingsShortcut) {
+        LauncherActions.openSettingsPage(context, shortcut.action)
+        onExtraOpened()
+    }
+
+    fun openContact(contact: ContactMatch) {
+        LauncherActions.openContact(context, contact.uri)
+        onExtraOpened()
     }
 
     Column(modifier = modifier.fillMaxSize()) {
@@ -97,14 +158,19 @@ fun AppDrawer(
                     }
                 }
             },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+            keyboardOptions = KeyboardOptions(
+                imeAction = if (settings.enterAction == EnterAction.OPEN_FIRST) ImeAction.Go else ImeAction.Done,
+            ),
             keyboardActions = KeyboardActions(
                 onGo = {
-                    apps.firstOrNull()?.let { top ->
-                        keyboard?.hide()
-                        onAppClick(top, AndroidRect())
+                    keyboard?.hide()
+                    when {
+                        apps.isNotEmpty() -> onAppClick(apps.first(), AndroidRect())
+                        extras.contacts.isNotEmpty() -> openContact(extras.contacts.first())
+                        extras.settings.isNotEmpty() -> openSettingsPage(extras.settings.first())
                     }
-                }
+                },
+                onDone = { keyboard?.hide() },
             ),
             shape = RoundedCornerShape(28.dp),
             colors = TextFieldDefaults.colors(
@@ -118,7 +184,7 @@ fun AppDrawer(
                 .focusRequester(focusRequester),
         )
 
-        if (apps.isEmpty()) {
+        if (apps.isEmpty() && extras.isEmpty && !showFrequent) {
             Box(
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 contentAlignment = Alignment.TopCenter,
@@ -133,33 +199,287 @@ fun AppDrawer(
             return@Column
         }
 
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(settings.drawerColumns),
-            state = gridState,
-            contentPadding = PaddingValues(
-                start = 12.dp,
-                end = 12.dp,
-                top = 8.dp,
-                bottom = 16.dp + WindowInsets.navigationBars.asPaddingValues()
-                    .calculateBottomPadding(),
-            ),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .imePadding(),
-        ) {
-            items(items = apps, key = { it.key.serialize() }) { entry ->
-                AppTile(
-                    entry = entry,
-                    spec = iconSpec,
-                    iconSizeDp = settings.iconSizeDp,
-                    showLabel = settings.showDrawerLabels,
-                    onClick = { bounds -> onAppClick(entry, bounds) },
-                    onLongClick = { bounds -> onAppLongClick(entry, bounds) },
-                    labelColor = MaterialTheme.colorScheme.onSurface,
+        // Items above the apps, so the index can offset its jumps past them.
+        val headerCount = when {
+            searching -> (if (extras.calculation != null) 1 else 0) + extras.settings.size + extras.contacts.size
+            showFrequent -> 2
+            else -> 0
+        } + if (searching && !extras.isEmpty && apps.isNotEmpty()) 1 else 0
+
+        val showIndex = !searching && settings.showDrawerIndex && apps.size > 12
+        val index = remember(apps, showIndex) { if (showIndex) DrawerIndex.build(apps) else DrawerIndex.EMPTY }
+
+        Row(Modifier.fillMaxWidth().weight(1f).imePadding()) {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(if (isList) 1 else settings.drawerColumns),
+                state = gridState,
+                contentPadding = PaddingValues(
+                    start = 12.dp,
+                    end = if (showIndex) 0.dp else 12.dp,
+                    top = 8.dp,
+                    bottom = 16.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+                ),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+            ) {
+                if (searching) {
+                    extras.calculation?.let { result ->
+                        fullSpan("calc") {
+                            ExtraRow(
+                                title = "= $result",
+                                subtitle = "Tap to copy",
+                                onClick = { copyToClipboard(context, result) },
+                            )
+                        }
+                    }
+                    for (shortcut in extras.settings) {
+                        fullSpan("settings:${shortcut.action}") {
+                            ExtraRow(
+                                title = shortcut.title,
+                                subtitle = "System settings",
+                                leading = { Icon(Icons.Default.Settings, contentDescription = null) },
+                                onClick = { openSettingsPage(shortcut) },
+                            )
+                        }
+                    }
+                    for (contact in extras.contacts) {
+                        fullSpan("contact:${contact.id}") {
+                            ExtraRow(
+                                title = contact.name,
+                                subtitle = "Contact",
+                                leading = { Icon(Icons.Default.Person, contentDescription = null) },
+                                onClick = { openContact(contact) },
+                            )
+                        }
+                    }
+                    if (!extras.isEmpty && apps.isNotEmpty()) {
+                        fullSpan("apps-header") { SectionLabel("Apps") }
+                    }
+                } else if (showFrequent) {
+                    fullSpan("frequent-header") { SectionLabel("Frequently used") }
+                    fullSpan("frequent") {
+                        Row(Modifier.fillMaxWidth()) {
+                            for (entry in frequent) {
+                                AppTile(
+                                    entry = entry,
+                                    spec = iconSpec,
+                                    iconSizeDp = settings.iconSizeDp,
+                                    showLabel = settings.showDrawerLabels,
+                                    onClick = { bounds -> onAppClick(entry, bounds) },
+                                    onLongClick = { bounds -> onAppLongClick(entry, bounds) },
+                                    labelColor = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            // Keep tiles the same width as the grid's when there are fewer of them.
+                            repeat(settings.drawerColumns - frequent.size) { Box(Modifier.weight(1f)) }
+                        }
+                    }
+                }
+
+                items(items = apps, key = { it.key.serialize() }) { entry ->
+                    if (isList) {
+                        AppListRow(
+                            entry = entry,
+                            spec = iconSpec,
+                            iconSizeDp = (settings.iconSizeDp * 0.8f).toInt().coerceAtLeast(32),
+                            onClick = { bounds -> onAppClick(entry, bounds) },
+                            onLongClick = { bounds -> onAppLongClick(entry, bounds) },
+                        )
+                    } else {
+                        AppTile(
+                            entry = entry,
+                            spec = iconSpec,
+                            iconSizeDp = settings.iconSizeDp,
+                            showLabel = settings.showDrawerLabels,
+                            onClick = { bounds -> onAppClick(entry, bounds) },
+                            onLongClick = { bounds -> onAppLongClick(entry, bounds) },
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            }
+
+            if (showIndex && index.letters.isNotEmpty()) {
+                AlphabetIndex(
+                    letters = index.letters,
+                    onLetter = { letter ->
+                        val target = index.positions[letter] ?: return@AlphabetIndex
+                        scope.launch { gridState.scrollToItem(headerCount + target) }
+                    },
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .padding(
+                            top = 8.dp,
+                            bottom = 16.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+                        ),
                 )
             }
+        }
+    }
+}
+
+private fun LazyGridScope.fullSpan(key: String, content: @Composable () -> Unit) {
+    item(key = key, span = { GridItemSpan(maxLineSpan) }) { content() }
+}
+
+private fun copyToClipboard(context: Context, text: String) {
+    val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return
+    clipboard.setPrimaryClip(ClipData.newPlainText("Result", text))
+    Toast.makeText(context, "Copied $text", Toast.LENGTH_SHORT).show()
+}
+
+@Composable
+private fun SectionLabel(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 4.dp),
+    )
+}
+
+@Composable
+private fun ExtraRow(
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    leading: (@Composable () -> Unit)? = null,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        if (leading != null) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(40.dp)
+                    .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape),
+            ) { leading() }
+        }
+        Column(Modifier.weight(1f)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun AppListRow(
+    entry: AppEntry,
+    spec: IconSpec,
+    iconSizeDp: Int,
+    onClick: (AndroidRect) -> Unit,
+    onLongClick: (AndroidRect) -> Unit,
+) {
+    var bounds by remember { mutableStateOf(AndroidRect()) }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .onGloballyPositioned { bounds = it.boundsInWindow().toAndroidRect() }
+            .combinedClickable(onClick = { onClick(bounds) }, onLongClick = { onLongClick(bounds) })
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+    ) {
+        AppIcon(entry, spec, Modifier.size(iconSizeDp.dp))
+        Text(
+            entry.label,
+            style = MaterialTheme.typography.bodyLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+private fun Rect.toAndroidRect() = AndroidRect(left.toInt(), top.toInt(), right.toInt(), bottom.toInt())
+
+/** Letters for the fast-scroll index and the first app position under each. */
+internal class DrawerIndex(val letters: List<Char>, val positions: Map<Char, Int>) {
+    companion object {
+        val EMPTY = DrawerIndex(emptyList(), emptyMap())
+
+        fun letterOf(label: String): Char {
+            val first = label.trim().firstOrNull()?.uppercaseChar() ?: return '#'
+            val plain = java.text.Normalizer.normalize(first.toString(), java.text.Normalizer.Form.NFD).first()
+            return if (plain in 'A'..'Z') plain else '#'
+        }
+
+        fun build(apps: List<AppEntry>): DrawerIndex = fromLabels(apps.map { it.label })
+
+        fun fromLabels(labels: List<String>): DrawerIndex {
+            val positions = LinkedHashMap<Char, Int>()
+            labels.forEachIndexed { position, label -> positions.putIfAbsent(letterOf(label), position) }
+            val letters = positions.keys.sortedWith(compareBy<Char> { it == '#' }.thenBy { it })
+            return DrawerIndex(letters, positions)
+        }
+    }
+}
+
+/** A vertical strip of letters; tap or drag along it to jump through the drawer. */
+@Composable
+private fun AlphabetIndex(
+    letters: List<Char>,
+    onLetter: (Char) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val haptics = LocalHapticFeedback.current
+    var height by remember { mutableIntStateOf(0) }
+    var active by remember { mutableStateOf<Char?>(null) }
+
+    fun select(y: Float) {
+        if (height <= 0 || letters.isEmpty()) return
+        val slot = ((y / height) * letters.size).toInt().coerceIn(0, letters.lastIndex)
+        val letter = letters[slot]
+        if (letter != active) {
+            active = letter
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onLetter(letter)
+        }
+    }
+
+    Column(
+        verticalArrangement = Arrangement.SpaceEvenly,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier
+            .width(28.dp)
+            .onSizeChanged { height = it.height }
+            .pointerInput(letters) {
+                detectTapGestures(onPress = { offset -> select(offset.y); tryAwaitRelease(); active = null })
+            }
+            .pointerInput(letters) {
+                detectVerticalDragGestures(
+                    onDragStart = { offset -> select(offset.y) },
+                    onDragEnd = { active = null },
+                    onDragCancel = { active = null },
+                    onVerticalDrag = { change, _ -> select(change.position.y) },
+                )
+            },
+    ) {
+        for (letter in letters) {
+            Text(
+                text = letter.toString(),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = if (letter == active) FontWeight.Bold else FontWeight.Normal,
+                color = if (letter == active) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }

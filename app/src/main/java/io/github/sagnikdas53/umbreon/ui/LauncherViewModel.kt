@@ -6,9 +6,18 @@ import androidx.lifecycle.viewModelScope
 import io.github.sagnikdas53.umbreon.UmbreonApp
 import io.github.sagnikdas53.umbreon.data.AppEntry
 import io.github.sagnikdas53.umbreon.data.AppSearch
+import io.github.sagnikdas53.umbreon.data.Calculator
+import io.github.sagnikdas53.umbreon.data.ContactsSearch
+import io.github.sagnikdas53.umbreon.data.SearchExtras
+import io.github.sagnikdas53.umbreon.data.SystemSettingsSearch
+import io.github.sagnikdas53.umbreon.data.UsageStore
 import io.github.sagnikdas53.umbreon.data.SettingsRepository
 import io.github.sagnikdas53.umbreon.data.UmbreonSettings
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -40,9 +49,44 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val searchResults: StateFlow<List<AppEntry>> =
-        combine(drawerApps, _query) { apps, query ->
-            AppSearch.rankPrepared(apps, query) { it.searchKey }
+        combine(allApps, drawerApps, settings, _query) { all, drawer, settings, query ->
+            // Hidden apps stay out of the drawer, and out of search unless the person asked.
+            val pool = if (query.isNotBlank() && settings.searchHiddenApps) all else drawer
+            AppSearch.rankPrepared(pool, query) { it.searchKey }
         }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /**
+     * Calculator, settings pages and contacts for the current query. Debounced so the contacts
+     * provider is not queried on every keystroke, and run off the main thread.
+     */
+    @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
+    val searchExtras: StateFlow<SearchExtras> =
+        combine(_query, settings) { query, settings -> query to settings }
+            .debounce { (query, _) -> if (query.isBlank()) 0L else 120L }
+            .mapLatest { (query, settings) ->
+                if (query.isBlank()) return@mapLatest SearchExtras.NONE
+                val normalized = AppSearch.normalize(query)
+                SearchExtras(
+                    calculation = if (settings.searchCalculator) Calculator.evaluate(query) else null,
+                    settings = if (settings.searchSystemSettings) SystemSettingsSearch.search(normalized) else emptyList(),
+                    contacts = if (settings.searchContacts) ContactsSearch.search(application, query) else emptyList(),
+                )
+            }
+            .flowOn(Dispatchers.Default)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SearchExtras.NONE)
+
+    /** Most used apps for the top of the drawer, empty unless usage tracking is on. */
+    val frequentApps: StateFlow<List<AppEntry>> =
+        combine(drawerApps, settings, umbreon.usage.scores) { apps, settings, scores ->
+            if (!settings.trackUsage) emptyList()
+            else UsageStore.top(apps, scores, settings.drawerColumns) { it.key.serialize() }
+        }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun recordLaunch(entry: AppEntry) {
+        if (settings.value.trackUsage) umbreon.usage.recordLaunch(entry.key)
+    }
+
+    fun clearUsage() = umbreon.usage.clear()
 
     /** Dock contents, in the order the user pinned them, skipping apps that are gone. */
     val favorites: StateFlow<List<AppEntry>> =

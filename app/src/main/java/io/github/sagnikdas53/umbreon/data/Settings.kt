@@ -17,6 +17,11 @@ enum class IconShape { SYSTEM, CIRCLE, ROUNDED, SQUARE }
 
 enum class ClockFormat { SYSTEM, H12, H24 }
 
+enum class DrawerLayout { GRID, LIST }
+
+/** What the keyboard's enter key does in the drawer's search box. */
+enum class EnterAction { OPEN_FIRST, CLOSE_KEYBOARD }
+
 /** One hosted app widget: the id handed out by [android.appwidget.AppWidgetHost] and its height. */
 @Immutable
 data class WidgetEntry(val id: Int, val heightDp: Int) {
@@ -48,6 +53,16 @@ data class UmbreonSettings(
     val showDrawerLabels: Boolean = true,
     val drawerScrimAlpha: Int = 92,
     val openKeyboardInDrawer: Boolean = false,
+    val drawerLayout: DrawerLayout = DrawerLayout.GRID,
+    val showDrawerIndex: Boolean = true,
+    val searchHiddenApps: Boolean = false,
+    val enterAction: EnterAction = EnterAction.OPEN_FIRST,
+    /** Count launches on this device to offer frequently used apps. Off until turned on. */
+    val trackUsage: Boolean = false,
+    val searchSystemSettings: Boolean = true,
+    val searchCalculator: Boolean = true,
+    /** Needs READ_CONTACTS. Matches are shown on screen only; nothing is stored or sent. */
+    val searchContacts: Boolean = false,
     val showDock: Boolean = true,
     val dockColumns: Int = 5,
     val showDockLabels: Boolean = false,
@@ -191,6 +206,14 @@ class SettingsRepository(context: Context) {
             showDrawerLabels = prefs.getBoolean(KEY_DRAWER_LABELS, defaults.showDrawerLabels),
             drawerScrimAlpha = prefs.getInt(KEY_SCRIM, defaults.drawerScrimAlpha).coerceIn(0, 100),
             openKeyboardInDrawer = prefs.getBoolean(KEY_DRAWER_KEYBOARD, defaults.openKeyboardInDrawer),
+            drawerLayout = prefs.readEnum(KEY_DRAWER_LAYOUT, defaults.drawerLayout),
+            showDrawerIndex = prefs.getBoolean(KEY_DRAWER_INDEX, defaults.showDrawerIndex),
+            searchHiddenApps = prefs.getBoolean(KEY_SEARCH_HIDDEN, defaults.searchHiddenApps),
+            enterAction = prefs.readEnum(KEY_ENTER_ACTION, defaults.enterAction),
+            trackUsage = prefs.getBoolean(KEY_TRACK_USAGE, defaults.trackUsage),
+            searchSystemSettings = prefs.getBoolean(KEY_SEARCH_SETTINGS, defaults.searchSystemSettings),
+            searchCalculator = prefs.getBoolean(KEY_SEARCH_CALCULATOR, defaults.searchCalculator),
+            searchContacts = prefs.getBoolean(KEY_SEARCH_CONTACTS, defaults.searchContacts),
             showDock = prefs.getBoolean(KEY_SHOW_DOCK, defaults.showDock),
             dockColumns = prefs.getInt(KEY_DOCK_COLUMNS, defaults.dockColumns)
                 .coerceIn(MIN_DOCK_COLUMNS, MAX_DOCK_COLUMNS),
@@ -217,6 +240,14 @@ class SettingsRepository(context: Context) {
             putBoolean(KEY_DRAWER_LABELS, settings.showDrawerLabels)
             putInt(KEY_SCRIM, settings.drawerScrimAlpha)
             putBoolean(KEY_DRAWER_KEYBOARD, settings.openKeyboardInDrawer)
+            putString(KEY_DRAWER_LAYOUT, settings.drawerLayout.name)
+            putBoolean(KEY_DRAWER_INDEX, settings.showDrawerIndex)
+            putBoolean(KEY_SEARCH_HIDDEN, settings.searchHiddenApps)
+            putString(KEY_ENTER_ACTION, settings.enterAction.name)
+            putBoolean(KEY_TRACK_USAGE, settings.trackUsage)
+            putBoolean(KEY_SEARCH_SETTINGS, settings.searchSystemSettings)
+            putBoolean(KEY_SEARCH_CALCULATOR, settings.searchCalculator)
+            putBoolean(KEY_SEARCH_CONTACTS, settings.searchContacts)
             putBoolean(KEY_SHOW_DOCK, settings.showDock)
             putInt(KEY_DOCK_COLUMNS, settings.dockColumns)
             putBoolean(KEY_DOCK_LABELS, settings.showDockLabels)
@@ -244,6 +275,14 @@ class SettingsRepository(context: Context) {
         put("showDrawerLabels", current.showDrawerLabels)
         put("drawerScrimAlpha", current.drawerScrimAlpha)
         put("openKeyboardInDrawer", current.openKeyboardInDrawer)
+        put("drawerLayout", current.drawerLayout.name)
+        put("showDrawerIndex", current.showDrawerIndex)
+        put("searchHiddenApps", current.searchHiddenApps)
+        put("enterAction", current.enterAction.name)
+        put("trackUsage", current.trackUsage)
+        put("searchSystemSettings", current.searchSystemSettings)
+        put("searchCalculator", current.searchCalculator)
+        put("searchContacts", current.searchContacts)
         put("showDock", current.showDock)
         put("dockColumns", current.dockColumns)
         put("showDockLabels", current.showDockLabels)
@@ -269,6 +308,16 @@ class SettingsRepository(context: Context) {
                 showDrawerLabels = json.optBoolean("showDrawerLabels", settings.showDrawerLabels),
                 drawerScrimAlpha = json.optInt("drawerScrimAlpha", settings.drawerScrimAlpha).coerceIn(0, 100),
                 openKeyboardInDrawer = json.optBoolean("openKeyboardInDrawer", settings.openKeyboardInDrawer),
+                drawerLayout = json.readEnum("drawerLayout", settings.drawerLayout),
+                showDrawerIndex = json.optBoolean("showDrawerIndex", settings.showDrawerIndex),
+                searchHiddenApps = json.optBoolean("searchHiddenApps", settings.searchHiddenApps),
+                enterAction = json.readEnum("enterAction", settings.enterAction),
+                trackUsage = json.optBoolean("trackUsage", settings.trackUsage),
+                searchSystemSettings = json.optBoolean("searchSystemSettings", settings.searchSystemSettings),
+                searchCalculator = json.optBoolean("searchCalculator", settings.searchCalculator),
+                // A restored file can switch contact search on, but the permission is checked again
+                // before every query, so it does nothing until the person grants it here.
+                searchContacts = json.optBoolean("searchContacts", settings.searchContacts),
                 showDock = json.optBoolean("showDock", settings.showDock),
                 dockColumns = dockColumns,
                 showDockLabels = json.optBoolean("showDockLabels", settings.showDockLabels),
@@ -301,6 +350,14 @@ class SettingsRepository(context: Context) {
         const val KEY_DRAWER_LABELS = "drawer_labels"
         const val KEY_SCRIM = "drawer_scrim"
         const val KEY_DRAWER_KEYBOARD = "drawer_keyboard"
+        const val KEY_DRAWER_LAYOUT = "drawer_layout"
+        const val KEY_DRAWER_INDEX = "drawer_index"
+        const val KEY_SEARCH_HIDDEN = "search_hidden"
+        const val KEY_ENTER_ACTION = "enter_action"
+        const val KEY_TRACK_USAGE = "track_usage"
+        const val KEY_SEARCH_SETTINGS = "search_settings"
+        const val KEY_SEARCH_CALCULATOR = "search_calculator"
+        const val KEY_SEARCH_CONTACTS = "search_contacts"
         const val KEY_SHOW_DOCK = "show_dock"
         const val KEY_DOCK_COLUMNS = "dock_columns"
         const val KEY_DOCK_LABELS = "dock_labels"
