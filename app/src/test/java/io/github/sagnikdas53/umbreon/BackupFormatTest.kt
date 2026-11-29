@@ -1,5 +1,6 @@
 package io.github.sagnikdas53.umbreon
 
+import io.github.sagnikdas53.umbreon.data.FileBackup
 import io.github.sagnikdas53.umbreon.data.SettingsRepository
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -30,5 +31,21 @@ class BackupFormatTest {
         assertThrows(IllegalArgumentException::class.java) {
             SettingsRepository.migrate(JSONObject().put("theme_mode", "DARK"))
         }
+    }
+
+    @Test
+    fun recoveryCopiesSortNewestFirstAndIncludeTheOldName() {
+        val names = listOf(
+            "umbreon-backup.partial.json",
+            FileBackup.tempName(1_000L),
+            FileBackup.tempName(5_000L),
+            "umbreon-backup.json",
+            "notes.json",
+        )
+        val copies = names.filter(FileBackup::isTempName).sortedByDescending(FileBackup::tempOrder)
+        assertEquals(
+            listOf(FileBackup.tempName(5_000L), FileBackup.tempName(1_000L), "umbreon-backup.partial.json"),
+            copies,
+        )
     }
 }

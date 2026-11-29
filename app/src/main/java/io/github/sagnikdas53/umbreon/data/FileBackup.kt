@@ -77,7 +77,7 @@ class FileBackup(context: Context, private val settings: SettingsRepository) {
     /** True if the chosen folder already holds an Umbreon backup. Blocking. */
     fun hasBackup(): Boolean {
         val tree = _folder.value ?: return false
-        return findFile(tree, FILE_NAME) != null || findFile(tree, TEMP_NAME) != null
+        return findFile(tree, FILE_NAME) != null || recoveryCopies(tree).isNotEmpty()
     }
 
     /**
@@ -85,16 +85,24 @@ class FileBackup(context: Context, private val settings: SettingsRepository) {
      *
      * The new export goes to a temporary file first and replaces the old backup only once it has
      * been written and closed, so a full disk or a failing provider never destroys the last good
-     * copy. Writes are serialised, so an automatic backup and "Back up now" cannot interleave.
+     * copy. Each attempt uses its own temporary name, and older ones left by an interrupted swap
+     * are deleted only after this attempt has succeeded, so a recovery copy survives until a newer
+     * complete copy exists. Writes are serialised, so an automatic backup and "Back up now" cannot interleave.
      */
     fun backupNow(): Boolean = synchronized(lock) {
         val tree = _folder.value ?: return false
         val resolver = appContext.contentResolver
         val ok = runCatching {
             val text = settings.exportJson().toByteArray()
-            findFile(tree, TEMP_NAME)?.let { DocumentsContract.deleteDocument(resolver, it) }
-            val temp = createFile(tree, TEMP_NAME) ?: error("Could not create the backup file")
-            checkNotNull(resolver.openOutputStream(temp, "wt")).use { it.write(text) }
+            val earlier = recoveryCopies(tree)
+            val temp = createFile(tree, tempName(System.currentTimeMillis())) ?: error("Could not create the backup file")
+            try {
+                checkNotNull(resolver.openOutputStream(temp, "wt")).use { it.write(text) }
+            } catch (e: Exception) {
+                // An incomplete copy is worse than none: restore would prefer it over older ones.
+                runCatching { DocumentsContract.deleteDocument(resolver, temp) }
+                throw e
+            }
 
             // The new copy is complete. Swap it in by rename where the provider allows it, and
             // otherwise rewrite the real file, keeping the temporary copy until that succeeds.
@@ -108,6 +116,8 @@ class FileBackup(context: Context, private val settings: SettingsRepository) {
                 checkNotNull(resolver.openOutputStream(target, "wt")).use { it.write(text) }
                 runCatching { DocumentsContract.deleteDocument(resolver, temp) }
             }
+            // The real file now holds a complete copy, so older recovery copies can go.
+            for ((_, uri) in earlier) runCatching { DocumentsContract.deleteDocument(resolver, uri) }
         }.isSuccess
         if (ok) {
             val now = System.currentTimeMillis()
@@ -119,12 +129,12 @@ class FileBackup(context: Context, private val settings: SettingsRepository) {
 
     /**
      * Reads the backup file from the chosen folder back in. Blocking: call off the main thread.
-     * Falls back to the temporary copy if the real file is missing or unreadable after an
+     * Falls back to the newest temporary copy if the real file is missing or unreadable after an
      * interrupted swap.
      */
     fun restoreFromFolder(): Boolean = synchronized(lock) {
         val tree = _folder.value ?: return false
-        listOfNotNull(findFile(tree, FILE_NAME), findFile(tree, TEMP_NAME)).any { file ->
+        (listOfNotNull(findFile(tree, FILE_NAME)) + recoveryCopies(tree).map { it.second }).any { file ->
             val text = runCatching {
                 appContext.contentResolver.openInputStream(file)?.bufferedReader()?.use { it.readText() }
             }.getOrNull()
@@ -132,7 +142,13 @@ class FileBackup(context: Context, private val settings: SettingsRepository) {
         }
     }
 
-    private fun findFile(tree: Uri, name: String): Uri? {
+    private fun findFile(tree: Uri, name: String): Uri? = children(tree).firstOrNull { it.first == name }?.second
+
+    /** Temporary copies left in the folder, newest first. */
+    private fun recoveryCopies(tree: Uri): List<Pair<String, Uri>> =
+        children(tree).filter { isTempName(it.first) }.sortedWith(compareByDescending { tempOrder(it.first) })
+
+    private fun children(tree: Uri): List<Pair<String, Uri>> {
         val parent = DocumentsContract.getTreeDocumentId(tree)
         val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parent)
         val projection = arrayOf(
@@ -141,14 +157,14 @@ class FileBackup(context: Context, private val settings: SettingsRepository) {
         )
         return runCatching {
             appContext.contentResolver.query(children, projection, null, null, null)?.use { cursor ->
+                val found = ArrayList<Pair<String, Uri>>()
                 while (cursor.moveToNext()) {
-                    if (cursor.getString(1) == name) {
-                        return@use DocumentsContract.buildDocumentUriUsingTree(tree, cursor.getString(0))
-                    }
+                    val name = cursor.getString(1) ?: continue
+                    found += name to DocumentsContract.buildDocumentUriUsingTree(tree, cursor.getString(0))
                 }
-                null
+                found
             }
-        }.getOrNull()
+        }.getOrNull().orEmpty()
     }
 
     private fun createFile(tree: Uri, name: String): Uri? = runCatching {
@@ -158,7 +174,16 @@ class FileBackup(context: Context, private val settings: SettingsRepository) {
 
     companion object {
         const val FILE_NAME = "umbreon-backup.json"
-        private const val TEMP_NAME = "umbreon-backup.partial.json"
+        private const val TEMP_PREFIX = "umbreon-backup.partial"
+
+        internal fun tempName(time: Long) = "$TEMP_PREFIX-$time.json"
+
+        /** Matches this version's names and the single fixed name earlier builds used. */
+        internal fun isTempName(name: String) = name.startsWith(TEMP_PREFIX) && name.endsWith(".json")
+
+        /** The attempt's time, or 0 for the old fixed name, so newer copies sort first. */
+        internal fun tempOrder(name: String): Long =
+            name.removePrefix("$TEMP_PREFIX-").removeSuffix(".json").toLongOrNull() ?: 0L
         private const val KEY_FOLDER = "folder"
         private const val KEY_AUTO = "auto"
         private const val KEY_LAST = "last"
