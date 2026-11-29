@@ -11,25 +11,34 @@ import kotlin.math.hypot
 
 /**
  * Recognises one- and two-finger vertical swipes and pinches on the home screen, deciding once
- * every finger has lifted. Nothing is consumed, so taps and long presses still reach the tap
- * detector, and a gesture that a child (a scrolling widget) already consumed is ignored.
+ * every finger has lifted.
+ *
+ * The tap detector on the same node sees each event first and consumes the down and up of every
+ * gesture, so a consumed up or down says nothing. Only consumed movement means a child (a
+ * scrolling widget) is handling the gesture, and then it is ignored. Once the fingers move past
+ * the touch slop, this detector consumes the movement itself, which makes the tap detector cancel
+ * its tap and long press instead of firing one at the end of a slow swipe.
  */
 internal suspend fun PointerInputScope.detectHomeSwipes(
     threshold: Float,
     onGesture: (GestureType) -> Unit,
 ) {
+    val slop = viewConfiguration.touchSlop
     awaitEachGesture {
-        awaitFirstDown(requireUnconsumed = false)
+        val down = awaitFirstDown(requireUnconsumed = false)
+        val origin = down.position
         var maxPointers = 1
         var start: Offset? = null
         var last: Offset? = null
         var startSpan = 0f
         var lastSpan = 0f
+        var dragging = false
         var consumedByChild = false
 
         while (true) {
             val event = awaitPointerEvent()
-            if (event.changes.any { it.isConsumed }) consumedByChild = true
+            val moves = event.changes.filter { it.pressed && it.previousPressed }
+            if (moves.any { it.isConsumed }) consumedByChild = true
             val pressed = event.changes.filter { it.pressed }
             if (pressed.isEmpty()) break
 
@@ -47,6 +56,10 @@ internal suspend fun PointerInputScope.detectHomeSwipes(
                 }
                 last = centroid
                 lastSpan = span
+            }
+            if (!consumedByChild) {
+                if (!dragging && pressed.any { (it.position - origin).getDistance() > slop }) dragging = true
+                if (dragging) moves.forEach { it.consume() }
             }
         }
 
