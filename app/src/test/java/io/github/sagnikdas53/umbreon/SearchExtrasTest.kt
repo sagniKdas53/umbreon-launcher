@@ -40,6 +40,10 @@ class SearchExtrasTest {
         assertEquals("1E+998001", big)
         val nested = Calculator.evaluate("((10^999)^999)^999")
         assertTrue(nested == null || nested.length < 40)
+        assertNull(Calculator.evaluate("2^4294967296"))
+        assertNull(Calculator.evaluate("2^4294967297"))
+        assertNull(Calculator.evaluate("2^((10^999)^999)"))
+        assertNull(Calculator.evaluate("2^0.5"))
     }
 
     @Test
