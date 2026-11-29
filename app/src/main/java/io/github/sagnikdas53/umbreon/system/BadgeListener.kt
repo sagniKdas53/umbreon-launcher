@@ -101,6 +101,22 @@ class BadgeListener : NotificationListenerService() {
             }
         }
 
+        /**
+         * Disconnects the running listener when badges are switched off, so it stops receiving
+         * notification events instead of only hiding the counts.
+         */
+        fun release() {
+            Badges.clear()
+            val listener = current ?: return
+            current = null
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) runCatching { listener.requestUnbind() }
+        }
+
+        /** Connects or disconnects the listener to match the badges setting. */
+        fun reconcile(context: Context, wanted: Boolean) {
+            if (!wanted) release() else if (isGranted(context)) rebind(context)
+        }
+
         fun dismiss(key: String) {
             runCatching { current?.cancelNotification(key) }
         }

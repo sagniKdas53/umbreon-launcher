@@ -3,7 +3,6 @@ package io.github.sagnikdas53.umbreon.ui
 import android.Manifest
 import io.github.sagnikdas53.umbreon.data.BadgeStyle
 import io.github.sagnikdas53.umbreon.system.BadgeListener
-import io.github.sagnikdas53.umbreon.system.Badges
 import androidx.compose.runtime.produceState
 import io.github.sagnikdas53.umbreon.UmbreonApp
 import io.github.sagnikdas53.umbreon.data.IconPackInfo
@@ -398,13 +397,10 @@ private fun SettingsList(
                 subtitle = "Needs notification access. Counts stay in memory on this phone.",
                 checked = settings.badges,
                 onCheckedChange = { value ->
+                    // The app connects or disconnects the listener whenever this setting
+                    // changes, including through a restore, so only the grant is handled here.
                     viewModel.update { it.copy(badges = value) }
-                    if (value) {
-                        if (BadgeListener.isGranted(context)) BadgeListener.rebind(context)
-                        else BadgeListener.openSettings(context)
-                    } else {
-                        Badges.clear()
-                    }
+                    if (value && !BadgeListener.isGranted(context)) BadgeListener.openSettings(context)
                 },
             )
         }
