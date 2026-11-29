@@ -361,7 +361,9 @@ class SettingsRepository(context: Context) {
 
     /** Everything except hosted widget ids, which are meaningless on another device. */
     fun exportJson(): String = JSONObject().apply {
-        put("version", 1)
+        put("format", "umbreon-settings")
+        put("version", EXPORT_VERSION)
+        put("exportedAt", System.currentTimeMillis())
         put("theme", current.themeMode.name)
         put("dynamicColor", current.dynamicColor)
         put("iconShape", current.iconShape.name)
@@ -404,7 +406,7 @@ class SettingsRepository(context: Context) {
     }.toString(2)
 
     fun importJson(text: String): Boolean = runCatching {
-        val json = JSONObject(text)
+        val json = migrate(JSONObject(text))
         update { settings ->
             val dockColumns = json.optInt("dockColumns", settings.dockColumns)
                 .coerceIn(MIN_DOCK_COLUMNS, MAX_DOCK_COLUMNS)
@@ -460,7 +462,23 @@ class SettingsRepository(context: Context) {
         true
     }.getOrDefault(false)
 
-    private companion object {
+    internal companion object {
+        /**
+         * Version 1: the original export. Version 2 adds drawer, search, gesture, icon, badge and
+         * folder settings under new keys, so a version-1 file simply leaves those at their current
+         * values. A file from a newer Umbreon is read for the keys this version knows.
+         */
+        const val EXPORT_VERSION = 2
+
+        /** Brings an older export up to the current shape. Rejects files that are not exports. */
+        fun migrate(json: JSONObject): JSONObject {
+            val format = json.optString("format", "")
+            require(format.isEmpty() || format == "umbreon-settings") { "Not an Umbreon settings file" }
+            require(json.has("version")) { "Not an Umbreon settings file" }
+            // v1 -> v2: no renamed keys, only additions, so nothing to rewrite yet.
+            return json
+        }
+
         const val MIN_DOCK_COLUMNS = 3
         const val MAX_DOCK_COLUMNS = 6
         const val FILE_NAME = "umbreon_settings"

@@ -1,5 +1,6 @@
 package io.github.sagnikdas53.umbreon.ui
 
+import io.github.sagnikdas53.umbreon.UmbreonApp
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -126,6 +127,18 @@ fun LauncherRoot(
                 }.isSuccess
             }
             Toast.makeText(context, if (ok) "Settings exported" else "Export failed", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val chooseBackupFolder = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val backup = (context.applicationContext as UmbreonApp).backup
+        backup.setFolder(uri)
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) { backup.backupNow() }
+            Toast.makeText(context, if (ok) "Backed up to the chosen folder" else "Could not write to that folder", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -358,6 +371,7 @@ fun LauncherRoot(
                 onRestoreSettings = {
                     importSettings.launch(arrayOf("application/json", "text/plain", "*/*"))
                 },
+                onChooseBackupFolder = { chooseBackupFolder.launch(null) },
                 onClose = { showSettings = false },
             )
         }

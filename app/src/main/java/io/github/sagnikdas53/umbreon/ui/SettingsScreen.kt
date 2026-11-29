@@ -10,6 +10,12 @@ import io.github.sagnikdas53.umbreon.UmbreonApp
 import io.github.sagnikdas53.umbreon.data.IconPackInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import android.net.Uri
+import android.provider.DocumentsContract
+import android.text.format.DateUtils
+import io.github.sagnikdas53.umbreon.data.FileBackup
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import android.widget.Toast
@@ -65,6 +71,7 @@ fun SettingsScreen(
     onManageWidgets: () -> Unit,
     onExportSettings: () -> Unit,
     onRestoreSettings: () -> Unit,
+    onChooseBackupFolder: () -> Unit,
     onClose: () -> Unit,
 ) {
     var page by remember { mutableStateOf(SettingsPage.Root) }
@@ -101,6 +108,7 @@ fun SettingsScreen(
                     onManageWidgets = onManageWidgets,
                     onExportSettings = onExportSettings,
                     onRestoreSettings = onRestoreSettings,
+                    onChooseBackupFolder = onChooseBackupFolder,
                     onOpenHidden = { page = SettingsPage.HiddenApps },
                     onOpenGestures = { page = SettingsPage.Gestures },
                     onOpenAbout = { page = SettingsPage.About },
@@ -153,12 +161,18 @@ private fun SettingsList(
     onManageWidgets: () -> Unit,
     onExportSettings: () -> Unit,
     onRestoreSettings: () -> Unit,
+    onChooseBackupFolder: () -> Unit,
     onOpenHidden: () -> Unit,
     onOpenGestures: () -> Unit,
     onOpenAbout: () -> Unit,
 ) {
     val context = LocalContext.current
     val version = rememberVersionName()
+    val backup = (context.applicationContext as UmbreonApp).backup
+    val backupFolder by backup.folder.collectAsStateWithLifecycle()
+    val autoBackup by backup.auto.collectAsStateWithLifecycle()
+    val lastBackup by backup.lastBackup.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
 
     // Contact search is the only feature here that needs a runtime permission. It is switched on
     // only once the person grants it, and the permission is checked again before every query.
@@ -556,16 +570,59 @@ private fun SettingsList(
                 onClick = { LauncherActions.openWallpaperPicker(context) },
             )
         }
+
+        item { SectionHeader("Backup") }
         item {
             NavigationRow(
-                title = "Back up settings",
-                subtitle = "Write a JSON file you can restore later",
+                title = "Backup folder",
+                subtitle = backupFolder?.let { folderName(it) } ?: "Not chosen. Backups stay on this device as a file.",
+                onClick = onChooseBackupFolder,
+            )
+        }
+        if (backupFolder != null) {
+            item {
+                SwitchRow(
+                    title = "Back up automatically",
+                    subtitle = "Rewrite ${FileBackup.FILE_NAME} a few seconds after any change",
+                    checked = autoBackup,
+                    onCheckedChange = backup::setAuto,
+                )
+            }
+            item {
+                NavigationRow(
+                    title = "Back up now",
+                    subtitle = if (lastBackup > 0) "Last backup ${formatTime(lastBackup)}" else "No backup yet",
+                    onClick = {
+                        scope.launch {
+                            val ok = withContext(Dispatchers.IO) { backup.backupNow() }
+                            Toast.makeText(context, if (ok) "Backed up" else "Backup failed", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                )
+            }
+            item {
+                NavigationRow(
+                    title = "Restore from backup folder",
+                    onClick = {
+                        scope.launch {
+                            val ok = withContext(Dispatchers.IO) { backup.restoreFromFolder() }
+                            val message = if (ok) "Settings restored" else "No readable backup in that folder"
+                            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                )
+            }
+        }
+        item {
+            NavigationRow(
+                title = "Export settings to a file",
+                subtitle = "Write a JSON file anywhere you choose",
                 onClick = onExportSettings,
             )
         }
         item {
             NavigationRow(
-                title = "Restore settings",
+                title = "Import settings from a file",
                 onClick = onRestoreSettings,
             )
         }
@@ -657,3 +714,11 @@ private fun AboutPage() {
         )
     }
 }
+
+/** The last path segment of a picked folder, such as "Documents/Umbreon". */
+private fun folderName(uri: Uri): String =
+    runCatching { DocumentsContract.getTreeDocumentId(uri).substringAfter(':').ifEmpty { "Storage root" } }
+        .getOrDefault(uri.toString())
+
+private fun formatTime(millis: Long): String =
+    DateUtils.getRelativeTimeSpanString(millis, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()

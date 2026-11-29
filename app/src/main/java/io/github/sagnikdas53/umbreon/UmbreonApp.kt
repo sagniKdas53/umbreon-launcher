@@ -2,6 +2,7 @@ package io.github.sagnikdas53.umbreon
 
 import android.app.Application
 import io.github.sagnikdas53.umbreon.data.AppRepository
+import io.github.sagnikdas53.umbreon.data.FileBackup
 import io.github.sagnikdas53.umbreon.data.IconCache
 import io.github.sagnikdas53.umbreon.data.IconPacks
 import io.github.sagnikdas53.umbreon.data.SettingsRepository
@@ -26,10 +27,12 @@ class UmbreonApp : Application() {
     val icons: IconCache by lazy { IconCache(this, iconPacks) }
     val usage: UsageStore by lazy { UsageStore(this) }
     val seen: SeenStore by lazy { SeenStore(this) }
+    val backup: FileBackup by lazy { FileBackup(this, settings) }
 
     override fun onCreate() {
         super.onCreate()
         apps.start()
+        backup.start(scope)
     }
 
     override fun onTrimMemory(level: Int) {
