@@ -44,6 +44,7 @@ object Calculator {
     }
 
     private const val MAX_PLAIN_DIGITS = 20
+    private val MAX_EXPONENT = BigDecimal(999)
 
     private class Parser(private val text: String) {
         private var pos = 0
@@ -91,8 +92,10 @@ object Calculator {
             if (!atEnd() && text[pos] == '^') {
                 pos++
                 val exponent = unary()
-                val whole = exponent.toBigIntegerExact().toInt()
-                require(whole in -999..999)
+                // Bound the exponent while it is still a BigDecimal: converting first would
+                // truncate 2^32 to 0 and would expand a huge computed exponent digit by digit.
+                require(exponent.abs() <= MAX_EXPONENT)
+                val whole = exponent.intValueExact()
                 return if (whole >= 0) base.pow(whole, math) else BigDecimal.ONE.divide(base.pow(-whole, math), math)
             }
             return base
