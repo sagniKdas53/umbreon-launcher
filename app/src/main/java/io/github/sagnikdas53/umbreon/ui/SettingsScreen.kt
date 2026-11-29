@@ -1,6 +1,8 @@
 package io.github.sagnikdas53.umbreon.ui
 
 import android.Manifest
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.getValue
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -43,7 +45,7 @@ import io.github.sagnikdas53.umbreon.data.LauncherActions
 import io.github.sagnikdas53.umbreon.data.ThemeMode
 import io.github.sagnikdas53.umbreon.data.UmbreonSettings
 
-enum class SettingsPage { Root, HiddenApps, About }
+enum class SettingsPage { Root, HiddenApps, Gestures, About }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -66,6 +68,7 @@ fun SettingsScreen(
                         when (page) {
                             SettingsPage.Root -> "Umbreon settings"
                             SettingsPage.HiddenApps -> "Hidden apps"
+                            SettingsPage.Gestures -> "Gestures"
                             SettingsPage.About -> "About"
                         }
                     )
@@ -90,6 +93,7 @@ fun SettingsScreen(
                     onExportSettings = onExportSettings,
                     onRestoreSettings = onRestoreSettings,
                     onOpenHidden = { page = SettingsPage.HiddenApps },
+                    onOpenGestures = { page = SettingsPage.Gestures },
                     onOpenAbout = { page = SettingsPage.About },
                 )
 
@@ -97,6 +101,18 @@ fun SettingsScreen(
                     hiddenApps = hiddenApps,
                     onUnhide = viewModel::toggleHidden,
                 )
+
+                SettingsPage.Gestures -> {
+                    val apps by viewModel.drawerApps.collectAsStateWithLifecycle()
+                    GestureSettingsPage(
+                        settings = settings,
+                        apps = apps,
+                        iconSpec = rememberIconSpec(settings),
+                        onChange = { type, binding ->
+                            viewModel.update { it.copy(gestures = it.gestures + (type to binding)) }
+                        },
+                    )
+                }
 
                 SettingsPage.About -> AboutPage()
             }
@@ -129,6 +145,7 @@ private fun SettingsList(
     onExportSettings: () -> Unit,
     onRestoreSettings: () -> Unit,
     onOpenHidden: () -> Unit,
+    onOpenGestures: () -> Unit,
     onOpenAbout: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -348,6 +365,15 @@ private fun SettingsList(
                     viewModel.clearUsage()
                     Toast.makeText(context, "Usage history cleared", Toast.LENGTH_SHORT).show()
                 },
+            )
+        }
+
+        item { SectionHeader("Gestures") }
+        item {
+            NavigationRow(
+                title = "Home-screen gestures",
+                subtitle = "Swipes, double tap, pinch and the home button",
+                onClick = onOpenGestures,
             )
         }
 

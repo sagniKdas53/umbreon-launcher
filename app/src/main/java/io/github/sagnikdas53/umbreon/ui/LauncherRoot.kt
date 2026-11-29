@@ -35,6 +35,10 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.sagnikdas53.umbreon.data.AppEntry
+import io.github.sagnikdas53.umbreon.data.AppKey
+import io.github.sagnikdas53.umbreon.data.GestureAction
+import io.github.sagnikdas53.umbreon.data.GestureType
+import io.github.sagnikdas53.umbreon.system.UmbreonAccessibilityService
 import io.github.sagnikdas53.umbreon.data.LauncherActions
 import io.github.sagnikdas53.umbreon.widget.WidgetHostController
 import kotlinx.coroutines.Dispatchers
@@ -54,6 +58,7 @@ fun LauncherRoot(
     controller: WidgetHostController,
     homeRequests: Int,
     settingsRequests: Int,
+    homeOnHomeRequests: Int,
     startInSettings: Boolean,
 ) {
     val context = LocalContext.current
@@ -143,6 +148,46 @@ fun LauncherRoot(
         scope.launch { sheetState.expand() }
     }
 
+    // Set by the "search" gesture so the drawer opens with the keyboard up even when the
+    // keyboard-with-drawer setting is off. Cleared as soon as the drawer closes again.
+    var keyboardRequested by remember { mutableStateOf(false) }
+
+    fun runGesture(type: GestureType) {
+        val binding = settings.gesture(type)
+        when (val action = binding.action) {
+            GestureAction.NONE -> Unit
+            GestureAction.OPEN_DRAWER -> openDrawer()
+            GestureAction.OPEN_SEARCH -> {
+                keyboardRequested = true
+                openDrawer()
+            }
+            GestureAction.UMBREON_SETTINGS -> showSettings = true
+            GestureAction.LAUNCH_APP -> {
+                val key = binding.app?.let(AppKey::deserialize)
+                val entry = key?.let { wanted -> viewModel.allApps.value.firstOrNull { it.key == wanted } }
+                if (entry != null) {
+                    LauncherActions.launch(context, entry, null, view)
+                    viewModel.recordLaunch(entry)
+                } else {
+                    Toast.makeText(context, "That app is no longer installed", Toast.LENGTH_SHORT).show()
+                }
+            }
+            GestureAction.NOTIFICATIONS, GestureAction.QUICK_SETTINGS,
+            GestureAction.LOCK_SCREEN, GestureAction.RECENTS -> {
+                if (!UmbreonAccessibilityService.isSupported(action)) {
+                    Toast.makeText(context, "Needs Android 9 or newer", Toast.LENGTH_SHORT).show()
+                } else if (!UmbreonAccessibilityService.perform(action)) {
+                    Toast.makeText(
+                        context,
+                        "Turn on \"Umbreon gestures\" in Accessibility settings first",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                    UmbreonAccessibilityService.openSettings(context)
+                }
+            }
+        }
+    }
+
     fun openApp(entry: AppEntry, bounds: AndroidRect?) {
         LauncherActions.launch(context, entry, bounds?.takeIf { !it.isEmpty }, view)
         viewModel.recordLaunch(entry)
@@ -158,17 +203,28 @@ fun LauncherRoot(
         sheetState.partialExpand()
     }
 
+    // Closes whatever is open. Returns whether anything was.
+    suspend fun returnHome(): Boolean {
+        val anythingOpen = showSettings || showHomeMenu || showWidgetManager || showWidgetPicker ||
+            appMenu != null || sheetState.currentValue == SheetValue.Expanded || query.isNotEmpty()
+        showSettings = false
+        showHomeMenu = false
+        showWidgetManager = false
+        showWidgetPicker = false
+        appMenu = null
+        viewModel.clearQuery()
+        sheetState.partialExpand()
+        return anythingOpen
+    }
+
     // Pressing home closes whatever is open and returns to a clean home screen.
     LaunchedEffect(homeRequests) {
-        if (homeRequests > 0) {
-            showSettings = false
-            showHomeMenu = false
-            showWidgetManager = false
-            showWidgetPicker = false
-            appMenu = null
-            viewModel.clearQuery()
-            sheetState.partialExpand()
-        }
+        if (homeRequests > 0) returnHome()
+    }
+
+    // Home pressed while already looking at home: close what is open, or else run the gesture.
+    LaunchedEffect(homeOnHomeRequests) {
+        if (homeOnHomeRequests > 0 && !returnHome()) runGesture(GestureType.HOME_BUTTON)
     }
 
     // Another app asking for launcher preferences opens settings over whatever else is up.
@@ -190,6 +246,7 @@ fun LauncherRoot(
     LaunchedEffect(sheetState) {
         snapshotFlow { sheetState.currentValue }.collect { value ->
             if (value != SheetValue.Expanded) {
+                keyboardRequested = false
                 viewModel.clearQuery()
                 focusManager.clearFocus(force = true)
                 keyboard?.hide()
@@ -226,7 +283,7 @@ fun LauncherRoot(
                     query = query,
                     settings = settings,
                     iconSpec = iconSpec,
-                    autoFocus = drawerOpen && settings.openKeyboardInDrawer,
+                    autoFocus = drawerOpen && (settings.openKeyboardInDrawer || keyboardRequested),
                     onQueryChange = { value -> viewModel.setQuery(value) },
                     onAppClick = { entry, bounds -> openApp(entry, bounds) },
                     onAppLongClick = { entry, bounds -> appMenu = entry to bounds },
@@ -249,7 +306,8 @@ fun LauncherRoot(
                 favorites = favorites,
                 iconSpec = iconSpec,
                 controller = controller,
-                onOpenDrawer = ::openDrawer,
+                onGesture = ::runGesture,
+                doubleTapEnabled = settings.gesture(GestureType.DOUBLE_TAP).action != GestureAction.NONE,
                 onHomeMenu = { showHomeMenu = true },
                 onAppClick = { entry, bounds -> openApp(entry, bounds) },
                 onAppLongClick = { entry, bounds -> appMenu = entry to bounds },

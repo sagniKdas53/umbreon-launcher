@@ -1,7 +1,6 @@
 package io.github.sagnikdas53.umbreon.ui
 
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +27,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import io.github.sagnikdas53.umbreon.data.AppEntry
+import io.github.sagnikdas53.umbreon.data.GestureType
 import io.github.sagnikdas53.umbreon.data.IconSpec
 import io.github.sagnikdas53.umbreon.data.UmbreonSettings
 import io.github.sagnikdas53.umbreon.widget.WidgetHostController
@@ -43,7 +43,8 @@ fun HomeScreen(
     favorites: List<AppEntry>,
     iconSpec: IconSpec,
     controller: WidgetHostController,
-    onOpenDrawer: () -> Unit,
+    onGesture: (GestureType) -> Unit,
+    doubleTapEnabled: Boolean,
     onHomeMenu: () -> Unit,
     onAppClick: (AppEntry, AndroidRect) -> Unit,
     onAppLongClick: (AppEntry, AndroidRect) -> Unit,
@@ -60,24 +61,20 @@ fun HomeScreen(
         modifier = modifier
             .fillMaxSize()
             .pointerInput(swipeThreshold) {
-                var travelled = 0f
-                detectVerticalDragGestures(
-                    onDragStart = { travelled = 0f },
-                    onDragEnd = {
-                        // Up anywhere on the home screen opens the drawer; so does a pull down,
-                        // which is the muscle memory people bring from search-first launchers.
-                        if (kotlin.math.abs(travelled) > swipeThreshold) onOpenDrawer()
-                    },
-                    onVerticalDrag = { _, amount -> travelled += amount },
-                )
+                detectHomeSwipes(swipeThreshold) { gesture -> onGesture(gesture) }
             }
-            .pointerInput(Unit) {
+            .pointerInput(doubleTapEnabled) {
                 detectTapGestures(
+                    onDoubleTap = if (doubleTapEnabled) {
+                        { onGesture(GestureType.DOUBLE_TAP) }
+                    } else {
+                        null
+                    },
                     onLongPress = {
                         // Tapping empty wallpaper gives no visual feedback, so give it a bump.
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                         onHomeMenu()
-                    }
+                    },
                 )
             },
     ) {

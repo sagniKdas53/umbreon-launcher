@@ -63,6 +63,7 @@ data class UmbreonSettings(
     val searchCalculator: Boolean = true,
     /** Needs READ_CONTACTS. Matches are shown on screen only; nothing is stored or sent. */
     val searchContacts: Boolean = false,
+    val gestures: Map<GestureType, GestureBinding> = GestureBinding.DEFAULTS,
     val showDock: Boolean = true,
     val dockColumns: Int = 5,
     val showDockLabels: Boolean = false,
@@ -77,6 +78,8 @@ data class UmbreonSettings(
 
     fun isFavorite(key: AppKey): Boolean = key.serialize() in favorites
     fun isHidden(key: AppKey): Boolean = key.serialize() in hidden
+
+    fun gesture(type: GestureType): GestureBinding = gestures[type] ?: GestureBinding.NONE
 }
 
 /**
@@ -214,6 +217,7 @@ class SettingsRepository(context: Context) {
             searchSystemSettings = prefs.getBoolean(KEY_SEARCH_SETTINGS, defaults.searchSystemSettings),
             searchCalculator = prefs.getBoolean(KEY_SEARCH_CALCULATOR, defaults.searchCalculator),
             searchContacts = prefs.getBoolean(KEY_SEARCH_CONTACTS, defaults.searchContacts),
+            gestures = GestureBinding.decode(prefs.getString(KEY_GESTURES, null)),
             showDock = prefs.getBoolean(KEY_SHOW_DOCK, defaults.showDock),
             dockColumns = prefs.getInt(KEY_DOCK_COLUMNS, defaults.dockColumns)
                 .coerceIn(MIN_DOCK_COLUMNS, MAX_DOCK_COLUMNS),
@@ -248,6 +252,7 @@ class SettingsRepository(context: Context) {
             putBoolean(KEY_SEARCH_SETTINGS, settings.searchSystemSettings)
             putBoolean(KEY_SEARCH_CALCULATOR, settings.searchCalculator)
             putBoolean(KEY_SEARCH_CONTACTS, settings.searchContacts)
+            putString(KEY_GESTURES, GestureBinding.encode(settings.gestures))
             putBoolean(KEY_SHOW_DOCK, settings.showDock)
             putInt(KEY_DOCK_COLUMNS, settings.dockColumns)
             putBoolean(KEY_DOCK_LABELS, settings.showDockLabels)
@@ -283,6 +288,7 @@ class SettingsRepository(context: Context) {
         put("searchSystemSettings", current.searchSystemSettings)
         put("searchCalculator", current.searchCalculator)
         put("searchContacts", current.searchContacts)
+        put("gestures", GestureBinding.encode(current.gestures))
         put("showDock", current.showDock)
         put("dockColumns", current.dockColumns)
         put("showDockLabels", current.showDockLabels)
@@ -318,6 +324,7 @@ class SettingsRepository(context: Context) {
                 // A restored file can switch contact search on, but the permission is checked again
                 // before every query, so it does nothing until the person grants it here.
                 searchContacts = json.optBoolean("searchContacts", settings.searchContacts),
+                gestures = if (json.has("gestures")) GestureBinding.decode(json.optString("gestures")) else settings.gestures,
                 showDock = json.optBoolean("showDock", settings.showDock),
                 dockColumns = dockColumns,
                 showDockLabels = json.optBoolean("showDockLabels", settings.showDockLabels),
@@ -358,6 +365,7 @@ class SettingsRepository(context: Context) {
         const val KEY_SEARCH_SETTINGS = "search_settings"
         const val KEY_SEARCH_CALCULATOR = "search_calculator"
         const val KEY_SEARCH_CONTACTS = "search_contacts"
+        const val KEY_GESTURES = "gestures"
         const val KEY_SHOW_DOCK = "show_dock"
         const val KEY_DOCK_COLUMNS = "dock_columns"
         const val KEY_DOCK_LABELS = "dock_labels"
