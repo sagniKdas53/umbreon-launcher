@@ -70,6 +70,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     calculation = if (settings.searchCalculator) Calculator.evaluate(query) else null,
                     settings = if (settings.searchSystemSettings) SystemSettingsSearch.search(normalized) else emptyList(),
                     contacts = if (settings.searchContacts) ContactsSearch.search(application, query) else emptyList(),
+                    query = query,
                 )
             }
             .flowOn(Dispatchers.Default)
