@@ -71,6 +71,9 @@ class SearchExtrasTest {
         assertEquals("Display", SystemSettingsSearch.search(AppSearch.normalize("bright")).first().title)
         assertTrue(SystemSettingsSearch.search(AppSearch.normalize("b")).isEmpty())
         assertTrue(SystemSettingsSearch.search(AppSearch.normalize("zzqx")).isEmpty())
+        // Mid-word hits are not offered: "cal" is inside "locale" but should not find Language.
+        assertTrue(SystemSettingsSearch.search(AppSearch.normalize("cal")).none { it.title == "Language" })
+        assertEquals("Bluetooth", SystemSettingsSearch.search(AppSearch.normalize("blue")).first().title)
     }
 
     @Test
