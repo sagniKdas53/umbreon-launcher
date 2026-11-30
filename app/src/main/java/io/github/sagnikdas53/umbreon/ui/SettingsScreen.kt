@@ -367,11 +367,12 @@ private fun SettingsList(
         item {
             NavigationRow(
                 title = "Widgets",
-                subtitle = if (settings.widgets.isEmpty()) {
-                    "None yet"
-                } else {
-                    "${settings.widgets.size} on the home screen"
+                subtitle = when {
+                    settings.lockLayout -> "Turn off Lock layout to change widgets"
+                    settings.widgets.isEmpty() -> "None yet"
+                    else -> "${settings.widgets.size} on the home screen"
                 },
+                enabled = !settings.lockLayout,
                 onClick = onManageWidgets,
             )
         }
