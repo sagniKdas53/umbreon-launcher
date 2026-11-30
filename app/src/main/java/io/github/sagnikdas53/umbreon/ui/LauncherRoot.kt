@@ -142,10 +142,11 @@ fun LauncherRoot(
             val message = withContext(Dispatchers.IO) {
                 // Off the main thread: it waits on the backup lock, which a slow provider can hold.
                 backup.setFolder(uri)
-                when {
-                    backup.hasBackup() -> "Found a backup in that folder. Tap Restore to load it, or Back up now to replace it. Automatic backups wait until then."
-                    backup.backupNow() -> "Backed up to the chosen folder"
-                    else -> "Could not write to that folder"
+                when (backup.hasBackup()) {
+                    true -> "Found a backup in that folder. Tap Restore to load it, or Back up now to replace it. Automatic backups wait until then."
+                    // Could not look inside: never guess "empty" and overwrite what may be there.
+                    null -> "Could not read that folder. Tap Restore to load a backup from it, or Back up now to write one."
+                    false -> if (backup.backupNow()) "Backed up to the chosen folder" else "Could not write to that folder"
                 }
             }
             Toast.makeText(context, message, Toast.LENGTH_LONG).show()

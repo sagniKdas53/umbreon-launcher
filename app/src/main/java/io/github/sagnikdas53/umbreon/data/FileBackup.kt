@@ -86,10 +86,14 @@ class FileBackup(context: Context, private val settings: SettingsRepository) {
         _auto.value = enabled
     }
 
-    /** True if the chosen folder already holds an Umbreon backup. Blocking. */
-    fun hasBackup(): Boolean {
+    /**
+     * Whether the chosen folder already holds an Umbreon backup, or null if the folder could not be
+     * listed. Callers must treat null as "maybe": a failed listing is not an empty folder, and
+     * writing on that guess could replace a backup the person meant to restore. Blocking.
+     */
+    fun hasBackup(): Boolean? {
         val tree = _folder.value ?: return false
-        return findFile(tree, FILE_NAME) != null || recoveryCopies(tree).isNotEmpty()
+        return runCatching { findFile(tree, FILE_NAME) != null || recoveryCopies(tree).isNotEmpty() }.getOrNull()
     }
 
     /**
@@ -148,7 +152,10 @@ class FileBackup(context: Context, private val settings: SettingsRepository) {
      */
     fun restoreFromFolder(): Boolean = synchronized(lock) {
         val tree = _folder.value ?: return false
-        val restored = (listOfNotNull(findFile(tree, FILE_NAME)) + recoveryCopies(tree).map { it.second }).any { file ->
+        val candidates = runCatching {
+            listOfNotNull(findFile(tree, FILE_NAME)) + recoveryCopies(tree).map { it.second }
+        }.getOrNull() ?: return false
+        val restored = candidates.any { file ->
             val text = runCatching {
                 appContext.contentResolver.openInputStream(file)?.bufferedReader()?.use { it.readText() }
             }.getOrNull()
@@ -170,6 +177,10 @@ class FileBackup(context: Context, private val settings: SettingsRepository) {
     private fun recoveryCopies(tree: Uri): List<Pair<String, Uri>> =
         children(tree).filter { isTempName(it.first) }.sortedWith(compareByDescending { tempOrder(it.first) })
 
+    /**
+     * Everything in the folder. Throws if the provider cannot list it, rather than answering with
+     * an empty list that would make an existing backup look absent.
+     */
     private fun children(tree: Uri): List<Pair<String, Uri>> {
         val parent = DocumentsContract.getTreeDocumentId(tree)
         val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parent)
@@ -177,16 +188,17 @@ class FileBackup(context: Context, private val settings: SettingsRepository) {
             DocumentsContract.Document.COLUMN_DOCUMENT_ID,
             DocumentsContract.Document.COLUMN_DISPLAY_NAME,
         )
-        return runCatching {
-            appContext.contentResolver.query(children, projection, null, null, null)?.use { cursor ->
-                val found = ArrayList<Pair<String, Uri>>()
-                while (cursor.moveToNext()) {
-                    val name = cursor.getString(1) ?: continue
-                    found += name to DocumentsContract.buildDocumentUriUsingTree(tree, cursor.getString(0))
-                }
-                found
+        val cursor = checkNotNull(appContext.contentResolver.query(children, projection, null, null, null)) {
+            "Could not list the backup folder"
+        }
+        return cursor.use {
+            val found = ArrayList<Pair<String, Uri>>()
+            while (it.moveToNext()) {
+                val name = it.getString(1) ?: continue
+                found += name to DocumentsContract.buildDocumentUriUsingTree(tree, it.getString(0))
             }
-        }.getOrNull().orEmpty()
+            found
+        }
     }
 
     private fun createFile(tree: Uri, name: String): Uri? = runCatching {
