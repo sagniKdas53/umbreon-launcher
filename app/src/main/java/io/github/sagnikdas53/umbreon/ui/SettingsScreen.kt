@@ -716,5 +716,9 @@ private fun folderName(uri: Uri): String =
     runCatching { DocumentsContract.getTreeDocumentId(uri).substringAfter(':').ifEmpty { "Storage root" } }
         .getOrDefault(uri.toString())
 
-private fun formatTime(millis: Long): String =
-    DateUtils.getRelativeTimeSpanString(millis, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
+private fun formatTime(millis: Long): String {
+    val now = System.currentTimeMillis()
+    // The platform says "0 minutes ago" for the first minute, which reads like a glitch.
+    if (now - millis in 0 until DateUtils.MINUTE_IN_MILLIS) return "just now"
+    return DateUtils.getRelativeTimeSpanString(millis, now, DateUtils.MINUTE_IN_MILLIS).toString()
+}
