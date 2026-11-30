@@ -26,6 +26,8 @@ data class SearchExtras(
     val calculation: String? = null,
     val settings: List<SettingsShortcut> = emptyList(),
     val contacts: List<ContactMatch> = emptyList(),
+    /** The query these results were computed for; they lag the field while debounced. */
+    val query: String = "",
 ) {
     val isEmpty: Boolean get() = calculation == null && settings.isEmpty() && contacts.isEmpty()
 

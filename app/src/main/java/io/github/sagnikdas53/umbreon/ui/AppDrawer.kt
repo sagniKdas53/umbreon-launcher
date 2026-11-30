@@ -172,9 +172,12 @@ fun AppDrawer(
                 onGo = {
                     keyboard?.hide()
                     // Same order the rows are drawn in: settings, contacts, shortcuts, then apps.
+                    // Extras still showing an earlier query (debounce, contact lookup) are
+                    // skipped, so Enter never opens a result for text no longer in the field.
+                    val current = if (extras.query == query) extras else SearchExtras.NONE
                     when {
-                        extras.settings.isNotEmpty() -> openSettingsPage(extras.settings.first())
-                        extras.contacts.isNotEmpty() -> openContact(extras.contacts.first())
+                        current.settings.isNotEmpty() -> openSettingsPage(current.settings.first())
+                        current.contacts.isNotEmpty() -> openContact(current.contacts.first())
                         shortcutResults.isNotEmpty() -> onShortcutClick(shortcutResults.first())
                         apps.isNotEmpty() -> onAppClick(apps.first(), AndroidRect())
                     }
