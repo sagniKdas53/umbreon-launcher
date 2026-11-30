@@ -192,6 +192,10 @@ class FileBackup(context: Context, private val settings: SettingsRepository) {
             "Could not list the backup folder"
         }
         return cursor.use {
+            // A provider still fetching the listing (network-backed folders) gives a partial one.
+            check(!it.extras.getBoolean(DocumentsContract.EXTRA_LOADING, false)) {
+                "The backup folder is still loading"
+            }
             val found = ArrayList<Pair<String, Uri>>()
             while (it.moveToNext()) {
                 val name = it.getString(1) ?: continue

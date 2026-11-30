@@ -183,6 +183,9 @@ class SettingsRepository(context: Context) {
         devicePrefs.edit().putInt(KEY_PENDING_WIDGET, value).commit()
     }
 
+    // Synchronized because restore and automatic backup call this from a background thread while
+    // the UI may be editing too; without it one read-modify-write could drop the other's change.
+    @Synchronized
     fun update(transform: (UmbreonSettings) -> UmbreonSettings) {
         val updated = transform(_state.value).withConsistentFolders()
         if (updated == _state.value) return
