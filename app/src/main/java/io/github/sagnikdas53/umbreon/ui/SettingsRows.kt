@@ -64,11 +64,16 @@ fun SwitchRow(
 }
 
 @Composable
-fun NavigationRow(title: String, subtitle: String? = null, onClick: () -> Unit) {
+fun NavigationRow(
+    title: String,
+    subtitle: String? = null,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 24.dp, vertical = 14.dp),
     ) {
         Text(title, style = MaterialTheme.typography.bodyLarge)

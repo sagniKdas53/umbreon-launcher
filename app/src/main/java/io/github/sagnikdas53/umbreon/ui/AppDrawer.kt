@@ -171,11 +171,12 @@ fun AppDrawer(
             keyboardActions = KeyboardActions(
                 onGo = {
                     keyboard?.hide()
+                    // Same order the rows are drawn in: settings, contacts, shortcuts, then apps.
                     when {
-                        apps.isNotEmpty() -> onAppClick(apps.first(), AndroidRect())
-                        shortcutResults.isNotEmpty() -> onShortcutClick(shortcutResults.first())
-                        extras.contacts.isNotEmpty() -> openContact(extras.contacts.first())
                         extras.settings.isNotEmpty() -> openSettingsPage(extras.settings.first())
+                        extras.contacts.isNotEmpty() -> openContact(extras.contacts.first())
+                        shortcutResults.isNotEmpty() -> onShortcutClick(shortcutResults.first())
+                        apps.isNotEmpty() -> onAppClick(apps.first(), AndroidRect())
                     }
                 },
                 onDone = { keyboard?.hide() },
