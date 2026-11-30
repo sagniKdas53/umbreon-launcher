@@ -342,7 +342,7 @@ fun LauncherRoot(
                 viewModel = viewModel,
                 settings = settings,
                 hiddenApps = hiddenApps,
-                onManageWidgets = { showWidgetManager = true },
+                onManageWidgets = { if (!settings.lockLayout) showWidgetManager = true },
                 onExportSettings = { exportSettings.launch("umbreon-settings.json") },
                 onRestoreSettings = {
                     importSettings.launch(arrayOf("application/json", "text/plain", "*/*"))
@@ -374,6 +374,8 @@ fun LauncherRoot(
         if (folder == null) {
             openFolder = null
         } else {
+            // The sheet is outside the provider above, so pass badges and new-app dots on.
+            CompositionLocalProvider(LocalBadges provides badges, LocalNewApps provides newApps) {
             FolderSheet(
                 folder = folder,
                 spec = iconSpec,
@@ -383,6 +385,7 @@ fun LauncherRoot(
                 onAppLongClick = { entry, bounds -> appMenu = entry to bounds },
                 onDismiss = { openFolder = null },
             )
+            }
         }
     }
 
@@ -419,12 +422,19 @@ fun LauncherRoot(
         HomeMenuSheet(
             layoutLocked = settings.lockLayout,
             onDismiss = { showHomeMenu = false },
-            onManageWidgets = { showWidgetManager = true },
+            onManageWidgets = { if (!settings.lockLayout) showWidgetManager = true },
             onOpenSettings = { showSettings = true },
         )
     }
 
-    if (showWidgetManager) {
+    // Lock layout also closes these if it is switched on while they are open.
+    LaunchedEffect(settings.lockLayout) {
+        if (settings.lockLayout) {
+            showWidgetManager = false
+            showWidgetPicker = false
+        }
+    }
+    if (showWidgetManager && !settings.lockLayout) {
         WidgetManagerSheet(
             widgets = settings.widgets,
             controller = controller,
@@ -436,7 +446,7 @@ fun LauncherRoot(
         )
     }
 
-    if (showWidgetPicker) {
+    if (showWidgetPicker && !settings.lockLayout) {
         WidgetPickerSheet(
             controller = controller,
             onPick = { provider -> controller.requestWidget(provider) },
