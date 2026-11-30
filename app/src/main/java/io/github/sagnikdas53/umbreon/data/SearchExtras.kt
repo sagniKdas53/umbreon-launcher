@@ -80,8 +80,9 @@ object SystemSettingsSearch {
                 val best = (listOf(shortcut.key) + synonyms).maxOf { AppSearch.score(it, query) }
                 shortcut to best
             }
-            // Subsequence matches are too loose for a list this short and generic.
-            .filter { it.second >= 3_000 }
+            // Only whole-name, word-start and initials matches: anything looser is noise here, for
+            // example "cal" finding Language through the middle of "locale" ahead of Calendar.
+            .filter { it.second >= 7_000 }
             .sortedByDescending { it.second }
             .take(limit)
             .map { it.first }
