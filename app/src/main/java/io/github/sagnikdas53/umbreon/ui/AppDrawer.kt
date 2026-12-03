@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
@@ -219,7 +220,16 @@ fun AppDrawer(
         val showIndex = !searching && settings.showDrawerIndex && apps.size > 12
         val index = remember(apps, showIndex) { if (showIndex) DrawerIndex.build(apps) else DrawerIndex.EMPTY }
 
-        Row(Modifier.fillMaxWidth().weight(1f).imePadding()) {
+        // On tablets and in landscape the grid keeps phone-like cell sizes and is centred, rather
+        // than stretching the chosen column count across the whole screen.
+        Row(
+            Modifier
+                .align(Alignment.CenterHorizontally)
+                .widthIn(max = (settings.drawerColumns * DRAWER_CELL_MAX_DP + 40).dp)
+                .fillMaxWidth()
+                .weight(1f)
+                .imePadding()
+        ) {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(if (isList) 1 else settings.drawerColumns),
                 state = gridState,
@@ -540,3 +550,6 @@ private fun AlphabetIndex(
         }
     }
 }
+
+/** Widest a drawer cell may get before the grid stops growing and centres instead. */
+private const val DRAWER_CELL_MAX_DP = 140

@@ -114,8 +114,27 @@ keyPassword=…
 `UMBREON_KEY_PASSWORD` in the environment. `./gradlew assembleRelease` then produces an installable
 APK.
 
-CI builds both variants on every push and uploads them as workflow artifacts; the release APK from
-CI is signed only if the four secrets above are configured on the repository.
+CI builds both variants on every push and uploads them as workflow artifacts. Those release APKs
+are always unsigned: the signing key is only ever used by the release workflow.
+
+### Publishing a release
+
+`.github/workflows/release.yml` runs when a tag such as `v1.0.0` is pushed. The tag must match
+`versionName`. It restores the keystore from repository secrets, builds and verifies a signed APK
+(with `apksigner` and a check that the packaged manifest has no `INTERNET`), and publishes it with
+its SHA-256 as a GitHub release, using `.github/release-notes.md` as the notes. It refuses to
+publish an unsigned build. Add these secrets once under **Settings → Secrets and variables →
+Actions**:
+
+| Secret | Value |
+|---|---|
+| `UMBREON_KEYSTORE_BASE64` | `base64 -w0 umbreon.jks` (on macOS: `base64 -i umbreon.jks`) |
+| `UMBREON_STORE_PASSWORD` | keystore password |
+| `UMBREON_KEY_ALIAS` | key alias, e.g. `umbreon` |
+| `UMBREON_KEY_PASSWORD` | key password |
+
+Keep `umbreon.jks` and its passwords backed up somewhere safe and never commit them. Every future
+update must be signed with the same key, or Android will refuse to install it over the old one.
 
 ## Installing
 
@@ -137,6 +156,25 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
 Press home once and choose Umbreon, or open **Settings → Default launcher** from inside the app.
+
+### Phone and tablet quirks
+
+Umbreon is one universal APK with no native code, so it runs on any ABI (arm64-v8a, armeabi-v7a,
+x86) from Android 8.0 up, phones and tablets alike. On tablets and in landscape the drawer grid and
+dock keep phone-sized cells and centre themselves instead of stretching.
+
+- **Xiaomi / Redmi / Poco (MIUI, HyperOS)** — set it under **Settings → Apps → Default apps → Home
+  screen** (MIUI: **Settings → Apps → Manage apps → ⋮ → Default apps**). Older MIUI releases switch
+  off full-screen gestures while a third-party launcher is the default, so use the navigation
+  buttons there. For notification badges and the lock/recents gestures, set Umbreon's battery
+  saver to **No restrictions** and allow **Autostart**, or MIUI may stop the listener and
+  accessibility service in the background.
+- **Samsung (One UI)** — **Settings → Apps → Choose default apps → Home app**. If gesture
+  navigation hides the recents animation, that is One UI's own behaviour with third-party
+  launchers.
+- **Vivo (Funtouch OS, Origin OS)** — **Settings → Apps → Default apps → Launcher** (on some
+  releases **Settings → More settings → Applications → Default apps**). Allow background running
+  for Umbreon in **i Manager** if badges stop updating.
 
 ## Layout
 

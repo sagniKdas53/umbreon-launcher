@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -182,52 +183,56 @@ private fun Dock(
     }
 
     val background = settings.dockBackgroundAlpha
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(
-                if (background > 0) {
-                    Modifier
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(MaterialTheme.colorScheme.surface.copy(alpha = background / 100f))
-                        .padding(vertical = 4.dp)
-                } else {
-                    Modifier
+    // Centred and capped so the dock does not spread five icons across a tablet in landscape.
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Row(
+            modifier = Modifier
+                .widthIn(max = (settings.dockColumns * 104).dp)
+                .fillMaxWidth()
+                .then(
+                    if (background > 0) {
+                        Modifier
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(MaterialTheme.colorScheme.surface.copy(alpha = background / 100f))
+                            .padding(vertical = 4.dp)
+                    } else {
+                        Modifier
+                    }
+                ),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            val labelColor = if (background >= 60) MaterialTheme.colorScheme.onSurface else Color.White
+            for (item in items.take(settings.dockColumns)) {
+                when (item) {
+                    is DockItem.App -> AppTile(
+                        entry = item.entry,
+                        spec = iconSpec,
+                        iconSizeDp = settings.iconSizeDp,
+                        showLabel = settings.showDockLabels,
+                        onClick = { bounds -> onAppClick(item.entry, bounds) },
+                        onLongClick = { bounds -> onAppLongClick(item.entry, bounds) },
+                        modifier = Modifier.weight(1f),
+                        labelColor = labelColor,
+                        labelShadow = background < 60,
+                    )
+                    is DockItem.Group -> FolderTile(
+                        folder = item,
+                        spec = iconSpec,
+                        iconSizeDp = settings.iconSizeDp,
+                        shape = settings.folderShape,
+                        showLabel = settings.showDockLabels,
+                        labelColor = labelColor,
+                        onClick = { onFolderClick(item) },
+                        onLongClick = { onFolderLongClick(item) },
+                        modifier = Modifier.weight(1f),
+                    )
                 }
-            ),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.Bottom,
-    ) {
-        val labelColor = if (background >= 60) MaterialTheme.colorScheme.onSurface else Color.White
-        for (item in items.take(settings.dockColumns)) {
-            when (item) {
-                is DockItem.App -> AppTile(
-                    entry = item.entry,
-                    spec = iconSpec,
-                    iconSizeDp = settings.iconSizeDp,
-                    showLabel = settings.showDockLabels,
-                    onClick = { bounds -> onAppClick(item.entry, bounds) },
-                    onLongClick = { bounds -> onAppLongClick(item.entry, bounds) },
-                    modifier = Modifier.weight(1f),
-                    labelColor = labelColor,
-                    labelShadow = background < 60,
-                )
-                is DockItem.Group -> FolderTile(
-                    folder = item,
-                    spec = iconSpec,
-                    iconSizeDp = settings.iconSizeDp,
-                    shape = settings.folderShape,
-                    showLabel = settings.showDockLabels,
-                    labelColor = labelColor,
-                    onClick = { onFolderClick(item) },
-                    onLongClick = { onFolderLongClick(item) },
-                    modifier = Modifier.weight(1f),
-                )
             }
-        }
-        // Keep the pinned apps aligned to a fixed grid instead of stretching across the screen.
-        repeat((settings.dockColumns - items.size).coerceAtLeast(0)) {
-            Spacer(Modifier.weight(1f))
+            // Keep the pinned apps aligned to a fixed grid instead of stretching across the screen.
+            repeat((settings.dockColumns - items.size).coerceAtLeast(0)) {
+                Spacer(Modifier.weight(1f))
+            }
         }
     }
 }
