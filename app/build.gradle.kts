@@ -120,7 +120,6 @@ android {
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
-    implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.kotlinx.coroutines.android)
@@ -130,10 +129,11 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
-    implementation(libs.androidx.compose.ui.tooling.preview)
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     testImplementation(libs.junit)
+    // The real org.json for unit tests; Android's copy is only a stub off-device.
+    testImplementation(libs.org.json)
     testImplementation(libs.kotlinx.coroutines.test)
 }
 
@@ -142,11 +142,20 @@ dependencies {
  * merged manifest. A launcher has no business talking to the internet, and this build fails
  * loudly if that ever changes.
  */
+/** The only permissions Umbreon may hold, each tied to a feature that is off until turned on. */
+val allowedPermissions = setOf(
+    "android.permission.BIND_APPWIDGET", // hosting widgets
+    "android.permission.READ_CONTACTS", // optional contact search
+)
+
 abstract class VerifyNoNetworkPermissionTask : DefaultTask() {
 
     @get:InputFile
     @get:PathSensitive(PathSensitivity.NONE)
     abstract val mergedManifest: RegularFileProperty
+
+    @get:Input
+    abstract val allowed: SetProperty<String>
 
     @get:OutputFile
     abstract val report: RegularFileProperty
@@ -168,7 +177,24 @@ abstract class VerifyNoNetworkPermissionTask : DefaultTask() {
                     ". Remove the dependency that pulled it in, or strip it with tools:node=\"remove\"."
             )
         }
-        report.get().asFile.writeText("No network or advertising permissions in merged manifest.\n")
+        // Every permission must be one a feature in this repository is known to need. Adding a
+        // feature that needs another means adding it here, in the same change, on purpose.
+        val requested = Regex("""<uses-permission(?:-sdk-\d+)?\s[^>]*android:name="([^"]+)"""")
+            .findAll(manifest).map { it.groupValues[1] }.toSet()
+        val unexpected = requested.filterNot { name ->
+            name in allowed.get() || name.endsWith(".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")
+        }
+        if (unexpected.isNotEmpty()) {
+            throw GradleException(
+                "The merged manifest requests permissions outside the allowlist: " +
+                    unexpected.joinToString() +
+                    ". Add them to allowedPermissions in app/build.gradle.kts only if a feature needs them."
+            )
+        }
+        report.get().asFile.writeText(
+            "No network or advertising permissions in merged manifest.\n" +
+                "Permissions: ${requested.sorted().joinToString()}\n"
+        )
     }
 }
 
@@ -183,6 +209,7 @@ androidComponents {
         val task = tasks.register<VerifyNoNetworkPermissionTask>("verify${name}NoNetworkPermission") {
             group = "verification"
             mergedManifest.set(variant.artifacts.get(SingleArtifact.MERGED_MANIFEST))
+            allowed.set(allowedPermissions)
             report.set(layout.buildDirectory.file("reports/umbreon/${variant.name}-offline-check.txt"))
         }
         verifyNoNetworkPermission.configure { dependsOn(task) }

@@ -1,5 +1,6 @@
 package io.github.sagnikdas53.umbreon.ui
 
+import io.github.sagnikdas53.umbreon.UmbreonApp
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -14,14 +15,20 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberBottomSheetScaffoldState
 import androidx.compose.material3.rememberStandardBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
@@ -30,6 +37,16 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.sagnikdas53.umbreon.data.AppEntry
+import io.github.sagnikdas53.umbreon.data.AppKey
+import io.github.sagnikdas53.umbreon.data.LiveShortcut
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import io.github.sagnikdas53.umbreon.data.DockItem
+import io.github.sagnikdas53.umbreon.data.Folder
+import io.github.sagnikdas53.umbreon.data.GestureAction
+import io.github.sagnikdas53.umbreon.data.GestureType
+import io.github.sagnikdas53.umbreon.system.UmbreonAccessibilityService
 import io.github.sagnikdas53.umbreon.data.LauncherActions
 import io.github.sagnikdas53.umbreon.widget.WidgetHostController
 import kotlinx.coroutines.Dispatchers
@@ -49,17 +66,27 @@ fun LauncherRoot(
     controller: WidgetHostController,
     homeRequests: Int,
     settingsRequests: Int,
+    homeOnHomeRequests: Int,
     startInSettings: Boolean,
 ) {
     val context = LocalContext.current
     val view = LocalView.current
     val scope = rememberCoroutineScope()
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
 
     val settings by viewModel.settings.collectAsStateWithLifecycle()
-    val favorites by viewModel.favorites.collectAsStateWithLifecycle()
+    val dock by viewModel.dock.collectAsStateWithLifecycle()
+    val newApps by viewModel.newApps.collectAsStateWithLifecycle()
     val results by viewModel.searchResults.collectAsStateWithLifecycle()
     val hiddenApps by viewModel.hiddenApps.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
+    val extras by viewModel.searchExtras.collectAsStateWithLifecycle()
+    val frequent by viewModel.frequentApps.collectAsStateWithLifecycle()
+    val badges by viewModel.badges.collectAsStateWithLifecycle()
+    val shortcuts by viewModel.shortcuts.collectAsStateWithLifecycle()
+    val shortcutResults by viewModel.shortcutResults.collectAsStateWithLifecycle()
+    var removingShortcut by remember { mutableStateOf<LiveShortcut?>(null) }
 
     val iconSpec = rememberIconSpec(settings)
 
@@ -73,6 +100,10 @@ fun LauncherRoot(
     var showHomeMenu by remember { mutableStateOf(false) }
     var showWidgetManager by remember { mutableStateOf(false) }
     var showWidgetPicker by remember { mutableStateOf(false) }
+    var openFolder by remember { mutableStateOf<String?>(null) }
+    var folderMenu by remember { mutableStateOf<DockItem.Group?>(null) }
+    var addingToFolder by remember { mutableStateOf<AppEntry?>(null) }
+    var customizing by remember { mutableStateOf<AppEntry?>(null) }
     var appMenu by remember { mutableStateOf<Pair<AppEntry, AndroidRect?>?>(null) }
 
     // The settings file pickers are registered here rather than inside SettingsScreen so they
@@ -99,6 +130,29 @@ fun LauncherRoot(
         }
     }
 
+    val chooseBackupFolder = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val backup = (context.applicationContext as UmbreonApp).backup
+        scope.launch {
+            // A folder that already holds a backup is most likely one being restored from, on a
+            // new phone or after a reinstall. Never overwrite it here: offer restore instead.
+            // setFolder() already paused automatic writes; a first backup here resumes them.
+            val message = withContext(Dispatchers.IO) {
+                // Off the main thread: it waits on the backup lock, which a slow provider can hold.
+                backup.setFolder(uri)
+                when (backup.hasBackup()) {
+                    true -> "Found a backup in that folder. Tap Restore to load it, or Back up now to replace it. Automatic backups wait until then."
+                    // Could not look inside: never guess "empty" and overwrite what may be there.
+                    null -> "Could not read that folder. Tap Restore to load a backup from it, or Back up now to write one."
+                    false -> if (backup.backupNow()) "Backed up to the chosen folder" else "Could not write to that folder"
+                }
+            }
+            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+        }
+    }
+
     val importSettings = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -116,6 +170,15 @@ fun LauncherRoot(
     }
 
     val drawerOpen = sheetState.targetValue == SheetValue.Expanded
+    var rootHeight by remember { mutableIntStateOf(0) }
+
+    // How much of the home layer to draw: 1 with the drawer closed, 0 once it covers the screen.
+    // Read only inside graphicsLayer, so dragging the drawer redraws without recomposing home.
+    fun homeAlpha(): Float {
+        if (rootHeight <= 0) return 1f
+        val offset = runCatching { sheetState.requireOffset() }.getOrNull() ?: return 1f
+        return (offset / rootHeight).coerceIn(0f, 1f)
+    }
 
     fun closeDrawer() {
         scope.launch { sheetState.partialExpand() }
@@ -125,8 +188,49 @@ fun LauncherRoot(
         scope.launch { sheetState.expand() }
     }
 
+    // Set by the "search" gesture so the drawer opens with the keyboard up even when the
+    // keyboard-with-drawer setting is off. Cleared as soon as the drawer closes again.
+    var keyboardRequested by remember { mutableStateOf(false) }
+
+    fun runGesture(type: GestureType) {
+        val binding = settings.gesture(type)
+        when (val action = binding.action) {
+            GestureAction.NONE -> Unit
+            GestureAction.OPEN_DRAWER -> openDrawer()
+            GestureAction.OPEN_SEARCH -> {
+                keyboardRequested = true
+                openDrawer()
+            }
+            GestureAction.UMBREON_SETTINGS -> showSettings = true
+            GestureAction.LAUNCH_APP -> {
+                val key = binding.app?.let(AppKey::deserialize)
+                val entry = key?.let { wanted -> viewModel.allApps.value.firstOrNull { it.key == wanted } }
+                if (entry != null) {
+                    LauncherActions.launch(context, entry, null, view)
+                    viewModel.recordLaunch(entry)
+                } else {
+                    Toast.makeText(context, "That app is no longer installed", Toast.LENGTH_SHORT).show()
+                }
+            }
+            GestureAction.NOTIFICATIONS, GestureAction.QUICK_SETTINGS,
+            GestureAction.LOCK_SCREEN, GestureAction.RECENTS -> {
+                if (!UmbreonAccessibilityService.isSupported(action)) {
+                    Toast.makeText(context, "Needs Android 9 or newer", Toast.LENGTH_SHORT).show()
+                } else if (!UmbreonAccessibilityService.perform(action)) {
+                    Toast.makeText(
+                        context,
+                        "Turn on \"Umbreon gestures\" in Accessibility settings first",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                    UmbreonAccessibilityService.openSettings(context)
+                }
+            }
+        }
+    }
+
     fun openApp(entry: AppEntry, bounds: AndroidRect?) {
         LauncherActions.launch(context, entry, bounds?.takeIf { !it.isEmpty }, view)
+        viewModel.recordLaunch(entry)
         closeDrawer()
         viewModel.clearQuery()
     }
@@ -139,17 +243,32 @@ fun LauncherRoot(
         sheetState.partialExpand()
     }
 
+    // Closes whatever is open. Returns whether anything was.
+    suspend fun returnHome(): Boolean {
+        val anythingOpen = showSettings || showHomeMenu || showWidgetManager || showWidgetPicker ||
+            appMenu != null || openFolder != null || folderMenu != null || addingToFolder != null ||
+            sheetState.currentValue == SheetValue.Expanded || query.isNotEmpty()
+        showSettings = false
+        openFolder = null
+        folderMenu = null
+        addingToFolder = null
+        showHomeMenu = false
+        showWidgetManager = false
+        showWidgetPicker = false
+        appMenu = null
+        viewModel.clearQuery()
+        sheetState.partialExpand()
+        return anythingOpen
+    }
+
     // Pressing home closes whatever is open and returns to a clean home screen.
     LaunchedEffect(homeRequests) {
-        if (homeRequests > 0) {
-            showSettings = false
-            showHomeMenu = false
-            showWidgetManager = false
-            showWidgetPicker = false
-            appMenu = null
-            viewModel.clearQuery()
-            sheetState.partialExpand()
-        }
+        if (homeRequests > 0) returnHome()
+    }
+
+    // Home pressed while already looking at home: close what is open, or else run the gesture.
+    LaunchedEffect(homeOnHomeRequests) {
+        if (homeOnHomeRequests > 0 && !returnHome()) runGesture(GestureType.HOME_BUTTON)
     }
 
     // Another app asking for launcher preferences opens settings over whatever else is up.
@@ -165,10 +284,17 @@ fun LauncherRoot(
         }
     }
 
-    // A closed drawer should never come back still holding the last search.
+    // A closed drawer should never come back still holding the last search, nor a focused
+    // search box: focus left behind shows a blinking cursor on the next open and lets the keyboard
+    // pop up on its own.
     LaunchedEffect(sheetState) {
         snapshotFlow { sheetState.currentValue }.collect { value ->
-            if (value != SheetValue.Expanded) viewModel.clearQuery()
+            if (value != SheetValue.Expanded) {
+                keyboardRequested = false
+                viewModel.clearQuery()
+                focusManager.clearFocus(force = true)
+                keyboard?.hide()
+            }
         }
     }
 
@@ -183,7 +309,8 @@ fun LauncherRoot(
         controllerCompat.isAppearanceLightNavigationBars = lightIcons
     }
 
-    Box(Modifier.fillMaxSize()) {
+    CompositionLocalProvider(LocalBadges provides badges, LocalNewApps provides newApps) {
+    Box(Modifier.fillMaxSize().onSizeChanged { rootHeight = it.height }) {
         BottomSheetScaffold(
             scaffoldState = scaffoldState,
             sheetPeekHeight = 0.dp,
@@ -201,7 +328,7 @@ fun LauncherRoot(
                     query = query,
                     settings = settings,
                     iconSpec = iconSpec,
-                    autoFocus = drawerOpen && settings.openKeyboardInDrawer,
+                    autoFocus = drawerOpen && (settings.openKeyboardInDrawer || keyboardRequested),
                     onQueryChange = { value -> viewModel.setQuery(value) },
                     onAppClick = { entry, bounds -> openApp(entry, bounds) },
                     onAppLongClick = { entry, bounds -> appMenu = entry to bounds },
@@ -209,15 +336,37 @@ fun LauncherRoot(
                         closeDrawer()
                         showSettings = true
                     },
+                    extras = extras,
+                    frequent = frequent,
+                    shortcuts = shortcuts,
+                    shortcutResults = shortcutResults,
+                    onShortcutClick = { shortcut ->
+                        LauncherActions.startShortcut(context, shortcut.info, null, view)
+                        closeDrawer()
+                        viewModel.clearQuery()
+                    },
+                    onShortcutLongClick = { shortcut -> if (!settings.lockLayout) removingShortcut = shortcut },
+                    onExtraOpened = {
+                        closeDrawer()
+                        viewModel.clearQuery()
+                    },
                 )
             },
         ) {
             HomeScreen(
+                modifier = Modifier.graphicsLayer { alpha = homeAlpha() },
                 settings = settings,
-                favorites = favorites,
+                dock = dock,
+                onFolderClick = { folder -> openFolder = folder.folderId },
+                onFolderLongClick = { folder -> if (!settings.lockLayout) folderMenu = folder },
+                onSearchClick = {
+                    keyboardRequested = true
+                    openDrawer()
+                },
                 iconSpec = iconSpec,
                 controller = controller,
-                onOpenDrawer = ::openDrawer,
+                onGesture = ::runGesture,
+                doubleTapEnabled = settings.gesture(GestureType.DOUBLE_TAP).action != GestureAction.NONE,
                 onHomeMenu = { showHomeMenu = true },
                 onAppClick = { entry, bounds -> openApp(entry, bounds) },
                 onAppLongClick = { entry, bounds -> appMenu = entry to bounds },
@@ -232,14 +381,17 @@ fun LauncherRoot(
                 viewModel = viewModel,
                 settings = settings,
                 hiddenApps = hiddenApps,
-                onManageWidgets = { showWidgetManager = true },
+                onManageWidgets = { if (!settings.lockLayout) showWidgetManager = true },
                 onExportSettings = { exportSettings.launch("umbreon-settings.json") },
                 onRestoreSettings = {
                     importSettings.launch(arrayOf("application/json", "text/plain", "*/*"))
                 },
+                onChooseBackupFolder = { chooseBackupFolder.launch(null) },
                 onClose = { showSettings = false },
             )
         }
+    }
+
     }
 
     appMenu?.let { (entry, bounds) ->
@@ -251,18 +403,90 @@ fun LauncherRoot(
             onDismiss = { appMenu = null },
             onToggleFavorite = { viewModel.toggleFavorite(entry) },
             onToggleHidden = { viewModel.toggleHidden(entry) },
+            onCustomize = { customizing = entry },
+            onAddToFolder = { addingToFolder = entry },
+            onRemoveFromFolder = { viewModel.removeFromFolder(entry) },
+        )
+    }
+
+    openFolder?.let { id ->
+        val folder = dock.firstOrNull { it is DockItem.Group && it.folderId == id } as? DockItem.Group
+        if (folder == null) {
+            openFolder = null
+        } else {
+            // The sheet is outside the provider above, so pass badges and new-app dots on.
+            CompositionLocalProvider(LocalBadges provides badges, LocalNewApps provides newApps) {
+            FolderSheet(
+                folder = folder,
+                spec = iconSpec,
+                iconSizeDp = settings.iconSizeDp,
+                showLabels = true,
+                onAppClick = { entry, bounds -> openApp(entry, bounds) },
+                onAppLongClick = { entry, bounds -> appMenu = entry to bounds },
+                onDismiss = { openFolder = null },
+            )
+            }
+        }
+    }
+
+    removingShortcut?.let { shortcut ->
+        AlertDialog(
+            onDismissRequest = { removingShortcut = null },
+            title = { Text(shortcut.label) },
+            text = { Text("Remove this shortcut from Umbreon?") },
+            confirmButton = {
+                TextButton(onClick = { viewModel.removeShortcut(shortcut); removingShortcut = null }) { Text("Remove") }
+            },
+            dismissButton = { TextButton(onClick = { removingShortcut = null }) { Text("Cancel") } },
+        )
+    }
+
+    folderMenu?.let { folder ->
+        FolderMenuDialog(
+            folder = folder,
+            onRename = { name -> viewModel.renameFolder(folder.folderId, name) },
+            onDelete = { viewModel.deleteFolder(folder.folderId) },
+            onDismiss = { folderMenu = null },
+        )
+    }
+
+    addingToFolder?.let { entry ->
+        AddToFolderDialog(
+            folders = settings.folders.filterKeys { Folder.dockId(it) in settings.favorites },
+            // Matches addToFolder, which frees the app's own dock slot before checking for room.
+            dockFull = (settings.favorites - entry.key.serialize()).size >= settings.dockColumns,
+            onPick = { id, name -> viewModel.addToFolder(entry, id, name) },
+            onDismiss = { addingToFolder = null },
+        )
+    }
+
+    customizing?.let { entry ->
+        CustomizeAppDialog(
+            entry = entry,
+            iconSpec = iconSpec,
+            onRename = { name -> viewModel.rename(entry, name) },
+            onIcon = { icon -> viewModel.setIconOverride(entry, icon) },
+            onDismiss = { customizing = null },
         )
     }
 
     if (showHomeMenu) {
         HomeMenuSheet(
+            layoutLocked = settings.lockLayout,
             onDismiss = { showHomeMenu = false },
-            onManageWidgets = { showWidgetManager = true },
+            onManageWidgets = { if (!settings.lockLayout) showWidgetManager = true },
             onOpenSettings = { showSettings = true },
         )
     }
 
-    if (showWidgetManager) {
+    // Lock layout also closes these if it is switched on while they are open.
+    LaunchedEffect(settings.lockLayout) {
+        if (settings.lockLayout) {
+            showWidgetManager = false
+            showWidgetPicker = false
+        }
+    }
+    if (showWidgetManager && !settings.lockLayout) {
         WidgetManagerSheet(
             widgets = settings.widgets,
             controller = controller,
@@ -274,7 +498,7 @@ fun LauncherRoot(
         )
     }
 
-    if (showWidgetPicker) {
+    if (showWidgetPicker && !settings.lockLayout) {
         WidgetPickerSheet(
             controller = controller,
             onPick = { provider -> controller.requestWidget(provider) },

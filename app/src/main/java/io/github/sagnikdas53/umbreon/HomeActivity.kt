@@ -27,6 +27,11 @@ class HomeActivity : ComponentActivity() {
     /** Bumped every time the user presses home, so the UI can return to a clean state. */
     private val homeRequests = mutableIntStateOf(0)
 
+    /** Bumped instead of [homeRequests] when home is pressed while home is already in front. */
+    private val homeOnHomeRequests = mutableIntStateOf(0)
+
+    private var hasFocus = false
+
     /** Bumped when something asks for launcher preferences while we are already running. */
     private val settingsRequests = mutableIntStateOf(0)
 
@@ -47,6 +52,7 @@ class HomeActivity : ComponentActivity() {
                         controller = widgets,
                         homeRequests = homeRequests.intValue,
                         settingsRequests = settingsRequests.intValue,
+                        homeOnHomeRequests = homeOnHomeRequests.intValue,
                         startInSettings = startInSettings,
                     )
                 }
@@ -73,9 +79,17 @@ class HomeActivity : ComponentActivity() {
         // preferences filter only works if this looks at what it was actually asked for.
         if (intent.action == Intent.ACTION_APPLICATION_PREFERENCES) {
             settingsRequests.intValue++
+        } else if (hasFocus && intent.flags and Intent.FLAG_ACTIVITY_BROUGHT_TO_FRONT == 0) {
+            // The same test Launcher3 uses: focused and not just brought back from another app.
+            homeOnHomeRequests.intValue++
         } else {
             homeRequests.intValue++
         }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        this.hasFocus = hasFocus
     }
 
     @Deprecated("Required by the widget bind and configure flows, which use fixed request codes")

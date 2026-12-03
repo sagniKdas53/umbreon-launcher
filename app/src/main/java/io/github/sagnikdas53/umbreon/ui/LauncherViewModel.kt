@@ -1,18 +1,39 @@
 package io.github.sagnikdas53.umbreon.ui
 
 import android.app.Application
+import java.text.Collator
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.sagnikdas53.umbreon.UmbreonApp
 import io.github.sagnikdas53.umbreon.data.AppEntry
 import io.github.sagnikdas53.umbreon.data.AppSearch
+import io.github.sagnikdas53.umbreon.data.LiveShortcut
+import io.github.sagnikdas53.umbreon.data.PinnedShortcut
+import io.github.sagnikdas53.umbreon.data.PinnedShortcuts
+import io.github.sagnikdas53.umbreon.data.DockItem
+import io.github.sagnikdas53.umbreon.data.Folder
+import io.github.sagnikdas53.umbreon.data.SeenStore
+import io.github.sagnikdas53.umbreon.system.Badges
+import io.github.sagnikdas53.umbreon.data.Calculator
+import io.github.sagnikdas53.umbreon.data.ContactsSearch
+import io.github.sagnikdas53.umbreon.data.SearchExtras
+import io.github.sagnikdas53.umbreon.data.SystemSettingsSearch
+import io.github.sagnikdas53.umbreon.data.UsageStore
 import io.github.sagnikdas53.umbreon.data.SettingsRepository
 import io.github.sagnikdas53.umbreon.data.UmbreonSettings
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 
 /**
@@ -25,7 +46,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     val settingsRepository: SettingsRepository = umbreon.settings
     val settings: StateFlow<UmbreonSettings> = umbreon.settings.state
-    val allApps: StateFlow<List<AppEntry>> = umbreon.apps.apps
+    /** Installed apps with the person's renames and icon choices applied. */
+    val allApps: StateFlow<List<AppEntry>> =
+        combine(
+            umbreon.apps.apps,
+            umbreon.settings.state.map { it.labelOverrides to it.iconOverrides }.distinctUntilChanged(),
+        ) { apps, (labels, icons) -> decorate(apps, labels, icons) }
+            .flowOn(Dispatchers.Default)
+            .stateIn(viewModelScope, SharingStarted.Eagerly, umbreon.apps.apps.value)
     val loading: StateFlow<Boolean> = umbreon.apps.loading
 
     private val _query = MutableStateFlow("")
@@ -38,21 +66,115 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val searchResults: StateFlow<List<AppEntry>> =
-        combine(drawerApps, _query) { apps, query ->
-            AppSearch.rank(apps, query, { it.label }, { it.packageName })
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        combine(allApps, drawerApps, settings, _query) { all, drawer, settings, query ->
+            // Hidden apps stay out of the drawer, and out of search unless the person asked.
+            val pool = if (query.isNotBlank() && settings.searchHiddenApps) all else drawer
+            AppSearch.rankPrepared(pool, query) { it.searchKey }
+        }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /**
+     * Calculator, settings pages and contacts for the current query. Debounced so the contacts
+     * provider is not queried on every keystroke, and run off the main thread.
+     */
+    @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
+    val searchExtras: StateFlow<SearchExtras> =
+        combine(_query, settings) { query, settings -> query to settings }
+            .debounce { (query, _) -> if (query.isBlank()) 0L else 120L }
+            .mapLatest { (query, settings) ->
+                if (query.isBlank()) return@mapLatest SearchExtras.NONE
+                val normalized = AppSearch.normalize(query)
+                SearchExtras(
+                    calculation = if (settings.searchCalculator) Calculator.evaluate(query) else null,
+                    settings = if (settings.searchSystemSettings) SystemSettingsSearch.search(normalized) else emptyList(),
+                    contacts = if (settings.searchContacts) ContactsSearch.search(application, query) else emptyList(),
+                    query = query,
+                )
+            }
+            .flowOn(Dispatchers.Default)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SearchExtras.NONE)
+
+    /** Most used apps for the top of the drawer, empty unless usage tracking is on. */
+    val frequentApps: StateFlow<List<AppEntry>> =
+        combine(drawerApps, settings, umbreon.usage.scores) { apps, settings, scores ->
+            if (!settings.trackUsage) emptyList()
+            else UsageStore.top(apps, scores, settings.drawerColumns) { it.key.serialize() }
+        }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Badge counts, or nothing at all while badges are switched off. */
+    val badges: StateFlow<BadgeDisplay> =
+        combine(Badges.state, settings) { state, settings ->
+            if (!settings.badges) BadgeDisplay() else BadgeDisplay(state.mapValues { it.value.count }, settings.badgeStyle)
+        }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), BadgeDisplay())
+
+    fun recordLaunch(entry: AppEntry) {
+        if (settings.value.trackUsage) umbreon.usage.recordLaunch(entry.key)
+        if (entry.key.serialize() in newApps.value) umbreon.seen.markOpened(entry.key)
+    }
+
+    fun clearUsage() = umbreon.usage.clear()
 
     /** Dock contents, in the order the user pinned them, skipping apps that are gone. */
-    val favorites: StateFlow<List<AppEntry>> =
-        combine(allApps, settings) { apps, settings ->
-            val byKey = apps.associateBy { it.key }
-            settings.favoriteKeys.mapNotNull { byKey[it] }
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val dock: StateFlow<List<DockItem>> =
+        combine(allApps, settings) { apps, settings -> buildDock(apps, settings) }
+            .flowOn(Dispatchers.Default)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Apps installed in the last few days and not opened since, marked in the drawer. */
+    val newApps: StateFlow<Set<String>> =
+        combine(allApps, settings, umbreon.seen.opened) { apps, settings, opened ->
+            if (!settings.markNewApps) return@combine emptySet()
+            val cutoff = System.currentTimeMillis() - SeenStore.NEW_FOR_MS
+            apps.asSequence()
+                .filter { runCatching { it.info.firstInstallTime }.getOrDefault(0L) > cutoff }
+                .map { it.key.serialize() }
+                .filterNot { it in opened }
+                .toSet()
+        }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    /**
+     * Shortcuts other apps pinned to Umbreon, resolved again whenever pins change, an app reports
+     * its shortcuts changed (renamed, disabled, re-enabled), or the app list reloads.
+     */
+    val shortcuts: StateFlow<List<LiveShortcut>> =
+        combine(umbreon.apps.shortcutGeneration, settings.map { it.pinnedShortcuts }.distinctUntilChanged()) { _, pins ->
+            PinnedShortcuts.load(umbreon, pins.mapNotNull(PinnedShortcut::deserialize))
+        }.flowOn(Dispatchers.IO).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Shortcuts matching the current query, shown with the search extras. */
+    val shortcutResults: StateFlow<List<LiveShortcut>> =
+        combine(shortcuts, _query) { list, query ->
+            if (query.isBlank()) emptyList() else AppSearch.rankPrepared(list, query) { it.searchKey }.take(4)
+        }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun removeShortcut(shortcut: LiveShortcut) {
+        val id = shortcut.pin.serialize()
+        val remaining = settings.value.pinnedShortcuts - id
+        PinnedShortcuts.unpin(umbreon, shortcut.pin, remaining.mapNotNull(PinnedShortcut::deserialize))
+        update { it.copy(pinnedShortcuts = it.pinnedShortcuts - id) }
+    }
+
+    fun addToFolder(entry: AppEntry, folderId: String?, name: String = "Folder") =
+        settingsRepository.addToFolder(entry.key, folderId, name)
+
+    fun removeFromFolder(entry: AppEntry) = settingsRepository.removeFromFolder(entry.key)
+    fun renameFolder(id: String, name: String) = settingsRepository.renameFolder(id, name)
+    fun deleteFolder(id: String) = settingsRepository.deleteFolder(id)
 
     val hiddenApps: StateFlow<List<AppEntry>> =
         combine(allApps, settings) { apps, settings ->
             apps.filter { settings.isHidden(it.key) }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun rename(entry: AppEntry, label: String?) = update { settings ->
+        val id = entry.key.serialize()
+        val clean = label?.trim()?.takeIf { it.isNotEmpty() && it != entry.originalLabel }
+        settings.copy(labelOverrides = if (clean == null) settings.labelOverrides - id else settings.labelOverrides + (id to clean))
+    }
+
+    fun setIconOverride(entry: AppEntry, value: String?) = update { settings ->
+        val id = entry.key.serialize()
+        settings.copy(iconOverrides = if (value == null) settings.iconOverrides - id else settings.iconOverrides + (id to value))
+    }
 
     fun setQuery(value: String) {
         _query.value = value
@@ -77,5 +199,34 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun update(transform: (UmbreonSettings) -> UmbreonSettings) {
         settingsRepository.update(transform)
+    }
+
+    private companion object {
+        fun buildDock(apps: List<AppEntry>, settings: UmbreonSettings): List<DockItem> {
+            val byKey = apps.associateBy { it.key.serialize() }
+            return settings.favorites.mapNotNull { id ->
+                val folderId = Folder.idOf(id)
+                if (folderId == null) {
+                    byKey[id]?.let { DockItem.App(it) }
+                } else {
+                    val folder = settings.folders[folderId] ?: return@mapNotNull null
+                    var members = folder.apps.mapNotNull { byKey[it] }
+                    if (settings.sortFolders) members = members.sortedBy { it.label.lowercase() }
+                    DockItem.Group(folderId, folder.name, members)
+                }
+            }
+        }
+
+        fun decorate(apps: List<AppEntry>, labels: Map<String, String>, icons: Map<String, String>): List<AppEntry> {
+            if (labels.isEmpty() && icons.isEmpty()) return apps
+            val decorated = apps.map { entry ->
+                val id = entry.key.serialize()
+                entry.withOverrides(labels[id], icons[id])
+            }
+            if (labels.isEmpty()) return decorated
+            // Renamed apps move to where their new name sorts.
+            val collator = Collator.getInstance().apply { strength = Collator.SECONDARY }
+            return decorated.sortedWith { a, b -> collator.compare(a.label, b.label) }
+        }
     }
 }

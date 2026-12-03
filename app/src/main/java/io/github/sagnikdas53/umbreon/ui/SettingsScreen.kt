@@ -1,5 +1,28 @@
 package io.github.sagnikdas53.umbreon.ui
 
+import android.Manifest
+import io.github.sagnikdas53.umbreon.data.FolderShape
+import io.github.sagnikdas53.umbreon.data.BadgeStyle
+import io.github.sagnikdas53.umbreon.system.BadgeListener
+import androidx.compose.runtime.produceState
+import io.github.sagnikdas53.umbreon.UmbreonApp
+import io.github.sagnikdas53.umbreon.data.IconPackInfo
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import android.net.Uri
+import android.provider.DocumentsContract
+import android.text.format.DateUtils
+import io.github.sagnikdas53.umbreon.data.FileBackup
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.getValue
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import io.github.sagnikdas53.umbreon.data.ContactsSearch
+import io.github.sagnikdas53.umbreon.data.DrawerLayout
+import io.github.sagnikdas53.umbreon.data.EnterAction
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
@@ -36,7 +59,7 @@ import io.github.sagnikdas53.umbreon.data.LauncherActions
 import io.github.sagnikdas53.umbreon.data.ThemeMode
 import io.github.sagnikdas53.umbreon.data.UmbreonSettings
 
-enum class SettingsPage { Root, HiddenApps, About }
+enum class SettingsPage { Root, HiddenApps, Gestures, About }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -47,6 +70,7 @@ fun SettingsScreen(
     onManageWidgets: () -> Unit,
     onExportSettings: () -> Unit,
     onRestoreSettings: () -> Unit,
+    onChooseBackupFolder: () -> Unit,
     onClose: () -> Unit,
 ) {
     var page by remember { mutableStateOf(SettingsPage.Root) }
@@ -59,6 +83,7 @@ fun SettingsScreen(
                         when (page) {
                             SettingsPage.Root -> "Umbreon settings"
                             SettingsPage.HiddenApps -> "Hidden apps"
+                            SettingsPage.Gestures -> "Gestures"
                             SettingsPage.About -> "About"
                         }
                     )
@@ -82,7 +107,9 @@ fun SettingsScreen(
                     onManageWidgets = onManageWidgets,
                     onExportSettings = onExportSettings,
                     onRestoreSettings = onRestoreSettings,
+                    onChooseBackupFolder = onChooseBackupFolder,
                     onOpenHidden = { page = SettingsPage.HiddenApps },
+                    onOpenGestures = { page = SettingsPage.Gestures },
                     onOpenAbout = { page = SettingsPage.About },
                 )
 
@@ -90,6 +117,18 @@ fun SettingsScreen(
                     hiddenApps = hiddenApps,
                     onUnhide = viewModel::toggleHidden,
                 )
+
+                SettingsPage.Gestures -> {
+                    val apps by viewModel.drawerApps.collectAsStateWithLifecycle()
+                    GestureSettingsPage(
+                        settings = settings,
+                        apps = apps,
+                        iconSpec = rememberIconSpec(settings),
+                        onChange = { type, binding ->
+                            viewModel.update { it.copy(gestures = it.gestures + (type to binding)) }
+                        },
+                    )
+                }
 
                 SettingsPage.About -> AboutPage()
             }
@@ -121,11 +160,26 @@ private fun SettingsList(
     onManageWidgets: () -> Unit,
     onExportSettings: () -> Unit,
     onRestoreSettings: () -> Unit,
+    onChooseBackupFolder: () -> Unit,
     onOpenHidden: () -> Unit,
+    onOpenGestures: () -> Unit,
     onOpenAbout: () -> Unit,
 ) {
     val context = LocalContext.current
     val version = rememberVersionName()
+    val backup = (context.applicationContext as UmbreonApp).backup
+    val backupFolder by backup.folder.collectAsStateWithLifecycle()
+    val autoBackup by backup.auto.collectAsStateWithLifecycle()
+    val lastBackup by backup.lastBackup.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+
+    // Contact search is the only feature here that needs a runtime permission. It is switched on
+    // only once the person grants it, and the permission is checked again before every query.
+    val contactsPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) viewModel.update { it.copy(searchContacts = true) }
+    }
 
     LazyColumn(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
         item { SectionHeader("Look") }
@@ -157,6 +211,21 @@ private fun SettingsList(
         }
 
         item { SectionHeader("Icons") }
+        item {
+            val packs by produceState(initialValue = emptyList<IconPackInfo>()) {
+                value = withContext(Dispatchers.IO) {
+                    (context.applicationContext as UmbreonApp).iconPacks.installed()
+                }
+            }
+            val options = listOf<IconPackInfo?>(null) + packs
+            ChoiceRow(
+                title = "Icon pack",
+                options = options,
+                selected = options.firstOrNull { it?.packageName == settings.iconPack },
+                labelOf = { it?.label ?: "None" },
+                onSelect = { pack -> viewModel.update { it.copy(iconPack = pack?.packageName) } },
+            )
+        }
         item {
             ChoiceRow(
                 title = "Icon shape",
@@ -194,6 +263,54 @@ private fun SettingsList(
         }
 
         item { SectionHeader("Home screen") }
+        item {
+            SwitchRow(
+                title = "Lock layout",
+                subtitle = "Stop pinning, folder changes and widget edits by accident",
+                checked = settings.lockLayout,
+                onCheckedChange = { value -> viewModel.update { it.copy(lockLayout = value) } },
+            )
+        }
+        item {
+            SwitchRow(
+                title = "Search bar",
+                subtitle = "A search bar above the dock that opens the drawer ready to type",
+                checked = settings.homeSearchBar,
+                onCheckedChange = { value -> viewModel.update { it.copy(homeSearchBar = value) } },
+            )
+        }
+        item {
+            SwitchRow(
+                title = "Hint when the dock is empty",
+                checked = settings.showDockHint,
+                onCheckedChange = { value -> viewModel.update { it.copy(showDockHint = value) } },
+            )
+        }
+        item {
+            StepperRow(
+                title = "Dock background",
+                value = settings.dockBackgroundAlpha,
+                range = 0..100,
+                onValueChange = { value -> viewModel.update { it.copy(dockBackgroundAlpha = value) } },
+                format = { if (it == 0) "Off" else "$it%" },
+            )
+        }
+        item {
+            ChoiceRow(
+                title = "Folder shape",
+                options = FolderShape.entries,
+                selected = settings.folderShape,
+                labelOf = { it.name.lowercase().replaceFirstChar(Char::uppercase) },
+                onSelect = { value -> viewModel.update { it.copy(folderShape = value) } },
+            )
+        }
+        item {
+            SwitchRow(
+                title = "Sort folders A to Z",
+                checked = settings.sortFolders,
+                onCheckedChange = { value -> viewModel.update { it.copy(sortFolders = value) } },
+            )
+        }
         item {
             SwitchRow(
                 title = "Clock",
@@ -250,16 +367,25 @@ private fun SettingsList(
         item {
             NavigationRow(
                 title = "Widgets",
-                subtitle = if (settings.widgets.isEmpty()) {
-                    "None yet"
-                } else {
-                    "${settings.widgets.size} on the home screen"
+                subtitle = when {
+                    settings.lockLayout -> "Turn off Lock layout to change widgets"
+                    settings.widgets.isEmpty() -> "None yet"
+                    else -> "${settings.widgets.size} on the home screen"
                 },
+                enabled = !settings.lockLayout,
                 onClick = onManageWidgets,
             )
         }
 
         item { SectionHeader("App drawer") }
+        item {
+            SwitchRow(
+                title = "Mark new apps",
+                subtitle = "A dot before apps installed in the last three days, until you open them",
+                checked = settings.markNewApps,
+                onCheckedChange = { value -> viewModel.update { it.copy(markNewApps = value) } },
+            )
+        }
         item {
             StepperRow(
                 title = "Columns",
@@ -300,6 +426,133 @@ private fun SettingsList(
             )
         }
 
+        item {
+            ChoiceRow(
+                title = "Layout",
+                options = DrawerLayout.entries,
+                selected = settings.drawerLayout,
+                labelOf = { if (it == DrawerLayout.GRID) "Grid" else "List" },
+                onSelect = { value -> viewModel.update { it.copy(drawerLayout = value) } },
+            )
+        }
+        item {
+            SwitchRow(
+                title = "A to Z index",
+                subtitle = "Letters along the edge to jump through your apps",
+                checked = settings.showDrawerIndex,
+                onCheckedChange = { value -> viewModel.update { it.copy(showDrawerIndex = value) } },
+            )
+        }
+        item {
+            SwitchRow(
+                title = "Frequently used apps",
+                subtitle = "Counts launches on this phone only. Turning it off keeps nothing new.",
+                checked = settings.trackUsage,
+                onCheckedChange = { value -> viewModel.update { it.copy(trackUsage = value) } },
+            )
+        }
+        item {
+            NavigationRow(
+                title = "Clear usage history",
+                subtitle = "Forget every launch counted so far",
+                onClick = {
+                    viewModel.clearUsage()
+                    Toast.makeText(context, "Usage history cleared", Toast.LENGTH_SHORT).show()
+                },
+            )
+        }
+
+        item { SectionHeader("Badges") }
+        item {
+            SwitchRow(
+                title = "Unread badges",
+                subtitle = "Needs notification access. Counts stay in memory on this phone.",
+                checked = settings.badges,
+                onCheckedChange = { value ->
+                    // The app connects or disconnects the listener whenever this setting
+                    // changes, including through a restore, so only the grant is handled here.
+                    viewModel.update { it.copy(badges = value) }
+                    if (value && !BadgeListener.isGranted(context)) BadgeListener.openSettings(context)
+                },
+            )
+        }
+        if (settings.badges) {
+            item {
+                ChoiceRow(
+                    title = "Badge style",
+                    options = BadgeStyle.entries,
+                    selected = settings.badgeStyle,
+                    labelOf = { if (it == BadgeStyle.DOT) "Dot" else "Number" },
+                    onSelect = { value -> viewModel.update { it.copy(badgeStyle = value) } },
+                )
+            }
+            item {
+                NavigationRow(
+                    title = "Notification access",
+                    subtitle = if (BadgeListener.isGranted(context)) "Granted" else "Not granted yet. Tap to allow Umbreon badges.",
+                    onClick = { BadgeListener.openSettings(context) },
+                )
+            }
+        }
+
+        item { SectionHeader("Gestures") }
+        item {
+            NavigationRow(
+                title = "Home-screen gestures",
+                subtitle = "Swipes, double tap, pinch and the home button",
+                onClick = onOpenGestures,
+            )
+        }
+
+        item { SectionHeader("Search") }
+        item {
+            SwitchRow(
+                title = "Include hidden apps",
+                subtitle = "Hidden apps stay out of the drawer but can still be found by name",
+                checked = settings.searchHiddenApps,
+                onCheckedChange = { value -> viewModel.update { it.copy(searchHiddenApps = value) } },
+            )
+        }
+        item {
+            ChoiceRow(
+                title = "Enter key",
+                options = EnterAction.entries,
+                selected = settings.enterAction,
+                labelOf = { if (it == EnterAction.OPEN_FIRST) "Open the first result" else "Close the keyboard" },
+                onSelect = { value -> viewModel.update { it.copy(enterAction = value) } },
+            )
+        }
+        item {
+            SwitchRow(
+                title = "Calculator",
+                subtitle = "Type a sum like 12*7 to see the answer",
+                checked = settings.searchCalculator,
+                onCheckedChange = { value -> viewModel.update { it.copy(searchCalculator = value) } },
+            )
+        }
+        item {
+            SwitchRow(
+                title = "System settings",
+                subtitle = "Find pages like Wi-Fi or Battery",
+                checked = settings.searchSystemSettings,
+                onCheckedChange = { value -> viewModel.update { it.copy(searchSystemSettings = value) } },
+            )
+        }
+        item {
+            SwitchRow(
+                title = "Contacts",
+                subtitle = "Needs contacts permission. Matches are shown here only, never stored or sent.",
+                checked = settings.searchContacts && ContactsSearch.isPermitted(context),
+                onCheckedChange = { value ->
+                    when {
+                        !value -> viewModel.update { it.copy(searchContacts = false) }
+                        ContactsSearch.isPermitted(context) -> viewModel.update { it.copy(searchContacts = true) }
+                        else -> contactsPermission.launch(Manifest.permission.READ_CONTACTS)
+                    }
+                },
+            )
+        }
+
         item { SectionHeader("System") }
         item {
             NavigationRow(
@@ -314,16 +567,59 @@ private fun SettingsList(
                 onClick = { LauncherActions.openWallpaperPicker(context) },
             )
         }
+
+        item { SectionHeader("Backup") }
         item {
             NavigationRow(
-                title = "Back up settings",
-                subtitle = "Write a JSON file you can restore later",
+                title = "Backup folder",
+                subtitle = backupFolder?.let { folderName(it) } ?: "Not chosen. Backups stay on this device as a file.",
+                onClick = onChooseBackupFolder,
+            )
+        }
+        if (backupFolder != null) {
+            item {
+                SwitchRow(
+                    title = "Back up automatically",
+                    subtitle = "Rewrite ${FileBackup.FILE_NAME} a few seconds after any change",
+                    checked = autoBackup,
+                    onCheckedChange = backup::setAuto,
+                )
+            }
+            item {
+                NavigationRow(
+                    title = "Back up now",
+                    subtitle = if (lastBackup > 0) "Last backup ${formatTime(lastBackup)}" else "No backup yet",
+                    onClick = {
+                        scope.launch {
+                            val ok = withContext(Dispatchers.IO) { backup.backupNow() }
+                            Toast.makeText(context, if (ok) "Backed up" else "Backup failed", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                )
+            }
+            item {
+                NavigationRow(
+                    title = "Restore from backup folder",
+                    onClick = {
+                        scope.launch {
+                            val ok = withContext(Dispatchers.IO) { backup.restoreFromFolder() }
+                            val message = if (ok) "Settings restored" else "No readable backup in that folder"
+                            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                )
+            }
+        }
+        item {
+            NavigationRow(
+                title = "Export settings to a file",
+                subtitle = "Write a JSON file anywhere you choose",
                 onClick = onExportSettings,
             )
         }
         item {
             NavigationRow(
-                title = "Restore settings",
+                title = "Import settings from a file",
                 onClick = onRestoreSettings,
             )
         }
@@ -414,4 +710,16 @@ private fun AboutPage() {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
+}
+
+/** The last path segment of a picked folder, such as "Documents/Umbreon". */
+private fun folderName(uri: Uri): String =
+    runCatching { DocumentsContract.getTreeDocumentId(uri).substringAfter(':').ifEmpty { "Storage root" } }
+        .getOrDefault(uri.toString())
+
+private fun formatTime(millis: Long): String {
+    val now = System.currentTimeMillis()
+    // The platform says "0 minutes ago" for the first minute, which reads like a glitch.
+    if (now - millis in 0 until DateUtils.MINUTE_IN_MILLIS) return "just now"
+    return DateUtils.getRelativeTimeSpanString(millis, now, DateUtils.MINUTE_IN_MILLIS).toString()
 }

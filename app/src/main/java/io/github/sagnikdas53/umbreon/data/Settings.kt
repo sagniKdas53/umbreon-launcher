@@ -17,6 +17,13 @@ enum class IconShape { SYSTEM, CIRCLE, ROUNDED, SQUARE }
 
 enum class ClockFormat { SYSTEM, H12, H24 }
 
+enum class DrawerLayout { GRID, LIST }
+
+enum class BadgeStyle { DOT, COUNT }
+
+/** What the keyboard's enter key does in the drawer's search box. */
+enum class EnterAction { OPEN_FIRST, CLOSE_KEYBOARD }
+
 /** One hosted app widget: the id handed out by [android.appwidget.AppWidgetHost] and its height. */
 @Immutable
 data class WidgetEntry(val id: Int, val heightDp: Int) {
@@ -48,6 +55,38 @@ data class UmbreonSettings(
     val showDrawerLabels: Boolean = true,
     val drawerScrimAlpha: Int = 92,
     val openKeyboardInDrawer: Boolean = false,
+    val drawerLayout: DrawerLayout = DrawerLayout.GRID,
+    val showDrawerIndex: Boolean = true,
+    val searchHiddenApps: Boolean = false,
+    val enterAction: EnterAction = EnterAction.OPEN_FIRST,
+    /** Count launches on this device to offer frequently used apps. Off until turned on. */
+    val trackUsage: Boolean = false,
+    val searchSystemSettings: Boolean = true,
+    val searchCalculator: Boolean = true,
+    /** Needs READ_CONTACTS. Matches are shown on screen only; nothing is stored or sent. */
+    val searchContacts: Boolean = false,
+    val gestures: Map<GestureType, GestureBinding> = GestureBinding.DEFAULTS,
+    /** Package of the chosen third-party icon pack, or null for the apps' own icons. */
+    val iconPack: String? = null,
+    /** App key -> `packPackage/drawableName`, set from the long-press menu. */
+    val iconOverrides: Map<String, String> = emptyMap(),
+    /** App key -> the name the person gave it. */
+    val labelOverrides: Map<String, String> = emptyMap(),
+    /** Unread badges from the optional notification listener. Off until turned on. */
+    val badges: Boolean = false,
+    val badgeStyle: BadgeStyle = BadgeStyle.DOT,
+    /** Dock folders by id. A folder is on the dock when `folder:<id>` is in [favorites]. */
+    val folders: Map<String, Folder> = emptyMap(),
+    val folderShape: FolderShape = FolderShape.SQUIRCLE,
+    val sortFolders: Boolean = false,
+    /** Blocks pinning, folder edits and widget changes until switched off. */
+    val lockLayout: Boolean = false,
+    val homeSearchBar: Boolean = false,
+    val showDockHint: Boolean = true,
+    val dockBackgroundAlpha: Int = 0,
+    val markNewApps: Boolean = true,
+    /** Shortcuts other apps pinned to Umbreon, as [PinnedShortcut.serialize] strings. */
+    val pinnedShortcuts: List<String> = emptyList(),
     val showDock: Boolean = true,
     val dockColumns: Int = 5,
     val showDockLabels: Boolean = false,
@@ -62,6 +101,28 @@ data class UmbreonSettings(
 
     fun isFavorite(key: AppKey): Boolean = key.serialize() in favorites
     fun isHidden(key: AppKey): Boolean = key.serialize() in hidden
+
+    /** The dock folder holding [key], if any. */
+    fun folderOf(key: AppKey): String? {
+        val id = key.serialize()
+        return folders.entries.firstOrNull { id in it.value.apps }?.key
+    }
+
+    fun gesture(type: GestureType): GestureBinding = gestures[type] ?: GestureBinding.NONE
+
+    /**
+     * Folders exist only while they are on the dock, and never hold a hidden app. Applied after
+     * every change, so unpinning, a smaller dock, pinning past the limit, hiding an app or an
+     * import can never leave a folder that nothing shows but that still claims its apps.
+     */
+    fun withConsistentFolders(): UmbreonSettings {
+        val kept = folders
+            .filterKeys { Folder.dockId(it) in favorites }
+            .mapValues { (_, folder) ->
+                if (folder.apps.none { it in hidden }) folder else folder.copy(apps = folder.apps.filterNot { it in hidden })
+            }
+        return if (kept == folders) this else copy(folders = kept)
+    }
 }
 
 /**
@@ -105,13 +166,28 @@ class SettingsRepository(context: Context) {
         get() = devicePrefs.getInt(KEY_PENDING_WIDGET, AppWidgetManager.INVALID_APPWIDGET_ID)
         set(value) = writePendingWidgetId(value)
 
+    /**
+     * The widget id an "add to home screen" request from another app is waiting to bind, kept apart
+     * from [pendingWidgetId] so the two flows never release each other's id, and persisted so the
+     * home screen's orphan cleanup leaves it alone while the system's bind dialog is up.
+     */
+    var pendingPinWidgetId: Int
+        get() = devicePrefs.getInt(KEY_PENDING_PIN_WIDGET, AppWidgetManager.INVALID_APPWIDGET_ID)
+        @SuppressLint("ApplySharedPref")
+        set(value) {
+            devicePrefs.edit().putInt(KEY_PENDING_PIN_WIDGET, value).commit()
+        }
+
     @SuppressLint("ApplySharedPref")
     private fun writePendingWidgetId(value: Int) {
         devicePrefs.edit().putInt(KEY_PENDING_WIDGET, value).commit()
     }
 
+    // Synchronized because restore and automatic backup call this from a background thread while
+    // the UI may be editing too; without it one read-modify-write could drop the other's change.
+    @Synchronized
     fun update(transform: (UmbreonSettings) -> UmbreonSettings) {
-        val updated = transform(_state.value)
+        val updated = transform(_state.value).withConsistentFolders()
         if (updated == _state.value) return
         write(updated)
         _state.value = updated
@@ -122,7 +198,11 @@ class SettingsRepository(context: Context) {
         if (id in settings.favorites) {
             settings.copy(favorites = settings.favorites - id)
         } else {
-            settings.copy(favorites = (settings.favorites + id).takeLast(limit))
+            // An app lives in one place on the dock, so pinning it takes it out of any folder.
+            settings.copy(
+                favorites = (settings.favorites + id).takeLast(limit),
+                folders = settings.folders.mapValues { (_, f) -> if (id in f.apps) f.copy(apps = f.apps - id) else f },
+            )
         }
     }
 
@@ -139,6 +219,40 @@ class SettingsRepository(context: Context) {
         val columns = count.coerceIn(MIN_DOCK_COLUMNS, MAX_DOCK_COLUMNS)
         // take, not takeLast: the dock shows the first of them, so this keeps what is on screen.
         settings.copy(dockColumns = columns, favorites = settings.favorites.take(columns))
+    }
+
+    /** Puts [key] into folder [folderId], creating it on the dock (if there is room) when new. */
+    fun addToFolder(key: AppKey, folderId: String?, newName: String = "Folder") = update { settings ->
+        val app = key.serialize()
+        // An app lives in one place on the dock: out of any other folder and off the dock itself.
+        val cleaned = settings.folders.mapValues { (_, f) -> f.copy(apps = f.apps - app) }
+        val favorites = settings.favorites - app
+        if (folderId != null && folderId in cleaned) {
+            val folder = cleaned.getValue(folderId)
+            settings.copy(folders = cleaned + (folderId to folder.copy(apps = folder.apps + app)), favorites = favorites)
+        } else {
+            if (favorites.size >= settings.dockColumns) return@update settings
+            val id = System.currentTimeMillis().toString(36)
+            settings.copy(
+                folders = cleaned + (id to Folder(newName, listOf(app))),
+                favorites = favorites + Folder.dockId(id),
+            )
+        }
+    }
+
+    fun removeFromFolder(key: AppKey) = update { settings ->
+        val app = key.serialize()
+        settings.copy(folders = settings.folders.mapValues { (_, f) -> f.copy(apps = f.apps - app) })
+    }
+
+    fun renameFolder(folderId: String, name: String) = update { settings ->
+        val folder = settings.folders[folderId] ?: return@update settings
+        settings.copy(folders = settings.folders + (folderId to folder.copy(name = name.trim().ifBlank { "Folder" })))
+    }
+
+    /** Removes the folder from the dock. The apps themselves stay in the drawer. */
+    fun deleteFolder(folderId: String) = update { settings ->
+        settings.copy(folders = settings.folders - folderId, favorites = settings.favorites - Folder.dockId(folderId))
     }
 
     fun toggleHidden(key: AppKey) = update { settings ->
@@ -191,6 +305,29 @@ class SettingsRepository(context: Context) {
             showDrawerLabels = prefs.getBoolean(KEY_DRAWER_LABELS, defaults.showDrawerLabels),
             drawerScrimAlpha = prefs.getInt(KEY_SCRIM, defaults.drawerScrimAlpha).coerceIn(0, 100),
             openKeyboardInDrawer = prefs.getBoolean(KEY_DRAWER_KEYBOARD, defaults.openKeyboardInDrawer),
+            drawerLayout = prefs.readEnum(KEY_DRAWER_LAYOUT, defaults.drawerLayout),
+            showDrawerIndex = prefs.getBoolean(KEY_DRAWER_INDEX, defaults.showDrawerIndex),
+            searchHiddenApps = prefs.getBoolean(KEY_SEARCH_HIDDEN, defaults.searchHiddenApps),
+            enterAction = prefs.readEnum(KEY_ENTER_ACTION, defaults.enterAction),
+            trackUsage = prefs.getBoolean(KEY_TRACK_USAGE, defaults.trackUsage),
+            searchSystemSettings = prefs.getBoolean(KEY_SEARCH_SETTINGS, defaults.searchSystemSettings),
+            searchCalculator = prefs.getBoolean(KEY_SEARCH_CALCULATOR, defaults.searchCalculator),
+            searchContacts = prefs.getBoolean(KEY_SEARCH_CONTACTS, defaults.searchContacts),
+            gestures = GestureBinding.decode(prefs.getString(KEY_GESTURES, null)),
+            iconPack = prefs.getString(KEY_ICON_PACK, null)?.takeIf { it.isNotBlank() },
+            iconOverrides = decodeMap(prefs.getString(KEY_ICON_OVERRIDES, null)),
+            labelOverrides = decodeMap(prefs.getString(KEY_LABEL_OVERRIDES, null)),
+            badges = prefs.getBoolean(KEY_BADGES, defaults.badges),
+            badgeStyle = prefs.readEnum(KEY_BADGE_STYLE, defaults.badgeStyle),
+            folders = Folder.decode(prefs.getString(KEY_FOLDERS, null)),
+            folderShape = prefs.readEnum(KEY_FOLDER_SHAPE, defaults.folderShape),
+            sortFolders = prefs.getBoolean(KEY_SORT_FOLDERS, defaults.sortFolders),
+            lockLayout = prefs.getBoolean(KEY_LOCK_LAYOUT, defaults.lockLayout),
+            homeSearchBar = prefs.getBoolean(KEY_HOME_SEARCH, defaults.homeSearchBar),
+            showDockHint = prefs.getBoolean(KEY_DOCK_HINT, defaults.showDockHint),
+            dockBackgroundAlpha = prefs.getInt(KEY_DOCK_ALPHA, defaults.dockBackgroundAlpha).coerceIn(0, 100),
+            markNewApps = prefs.getBoolean(KEY_MARK_NEW, defaults.markNewApps),
+            pinnedShortcuts = prefs.getString(KEY_PINNED_SHORTCUTS, null).orEmpty().split('\n').filter { it.isNotBlank() },
             showDock = prefs.getBoolean(KEY_SHOW_DOCK, defaults.showDock),
             dockColumns = prefs.getInt(KEY_DOCK_COLUMNS, defaults.dockColumns)
                 .coerceIn(MIN_DOCK_COLUMNS, MAX_DOCK_COLUMNS),
@@ -217,6 +354,29 @@ class SettingsRepository(context: Context) {
             putBoolean(KEY_DRAWER_LABELS, settings.showDrawerLabels)
             putInt(KEY_SCRIM, settings.drawerScrimAlpha)
             putBoolean(KEY_DRAWER_KEYBOARD, settings.openKeyboardInDrawer)
+            putString(KEY_DRAWER_LAYOUT, settings.drawerLayout.name)
+            putBoolean(KEY_DRAWER_INDEX, settings.showDrawerIndex)
+            putBoolean(KEY_SEARCH_HIDDEN, settings.searchHiddenApps)
+            putString(KEY_ENTER_ACTION, settings.enterAction.name)
+            putBoolean(KEY_TRACK_USAGE, settings.trackUsage)
+            putBoolean(KEY_SEARCH_SETTINGS, settings.searchSystemSettings)
+            putBoolean(KEY_SEARCH_CALCULATOR, settings.searchCalculator)
+            putBoolean(KEY_SEARCH_CONTACTS, settings.searchContacts)
+            putString(KEY_GESTURES, GestureBinding.encode(settings.gestures))
+            putString(KEY_ICON_PACK, settings.iconPack)
+            putString(KEY_ICON_OVERRIDES, encodeMap(settings.iconOverrides))
+            putString(KEY_LABEL_OVERRIDES, encodeMap(settings.labelOverrides))
+            putBoolean(KEY_BADGES, settings.badges)
+            putString(KEY_BADGE_STYLE, settings.badgeStyle.name)
+            putString(KEY_FOLDERS, Folder.encode(settings.folders))
+            putString(KEY_FOLDER_SHAPE, settings.folderShape.name)
+            putBoolean(KEY_SORT_FOLDERS, settings.sortFolders)
+            putBoolean(KEY_LOCK_LAYOUT, settings.lockLayout)
+            putBoolean(KEY_HOME_SEARCH, settings.homeSearchBar)
+            putBoolean(KEY_DOCK_HINT, settings.showDockHint)
+            putInt(KEY_DOCK_ALPHA, settings.dockBackgroundAlpha)
+            putBoolean(KEY_MARK_NEW, settings.markNewApps)
+            putString(KEY_PINNED_SHORTCUTS, settings.pinnedShortcuts.joinToString("\n"))
             putBoolean(KEY_SHOW_DOCK, settings.showDock)
             putInt(KEY_DOCK_COLUMNS, settings.dockColumns)
             putBoolean(KEY_DOCK_LABELS, settings.showDockLabels)
@@ -234,7 +394,9 @@ class SettingsRepository(context: Context) {
 
     /** Everything except hosted widget ids, which are meaningless on another device. */
     fun exportJson(): String = JSONObject().apply {
-        put("version", 1)
+        put("format", "umbreon-settings")
+        put("version", EXPORT_VERSION)
+        put("exportedAt", System.currentTimeMillis())
         put("theme", current.themeMode.name)
         put("dynamicColor", current.dynamicColor)
         put("iconShape", current.iconShape.name)
@@ -244,6 +406,28 @@ class SettingsRepository(context: Context) {
         put("showDrawerLabels", current.showDrawerLabels)
         put("drawerScrimAlpha", current.drawerScrimAlpha)
         put("openKeyboardInDrawer", current.openKeyboardInDrawer)
+        put("drawerLayout", current.drawerLayout.name)
+        put("showDrawerIndex", current.showDrawerIndex)
+        put("searchHiddenApps", current.searchHiddenApps)
+        put("enterAction", current.enterAction.name)
+        put("trackUsage", current.trackUsage)
+        put("searchSystemSettings", current.searchSystemSettings)
+        put("searchCalculator", current.searchCalculator)
+        put("searchContacts", current.searchContacts)
+        put("gestures", GestureBinding.encode(current.gestures))
+        put("iconPack", current.iconPack ?: "")
+        put("iconOverrides", JSONObject(current.iconOverrides))
+        put("labelOverrides", JSONObject(current.labelOverrides))
+        put("badges", current.badges)
+        put("badgeStyle", current.badgeStyle.name)
+        put("folders", JSONObject(Folder.encode(current.folders)))
+        put("folderShape", current.folderShape.name)
+        put("sortFolders", current.sortFolders)
+        put("lockLayout", current.lockLayout)
+        put("homeSearchBar", current.homeSearchBar)
+        put("showDockHint", current.showDockHint)
+        put("dockBackgroundAlpha", current.dockBackgroundAlpha)
+        put("markNewApps", current.markNewApps)
         put("showDock", current.showDock)
         put("dockColumns", current.dockColumns)
         put("showDockLabels", current.showDockLabels)
@@ -255,7 +439,7 @@ class SettingsRepository(context: Context) {
     }.toString(2)
 
     fun importJson(text: String): Boolean = runCatching {
-        val json = JSONObject(text)
+        val json = migrate(JSONObject(text))
         update { settings ->
             val dockColumns = json.optInt("dockColumns", settings.dockColumns)
                 .coerceIn(MIN_DOCK_COLUMNS, MAX_DOCK_COLUMNS)
@@ -269,6 +453,30 @@ class SettingsRepository(context: Context) {
                 showDrawerLabels = json.optBoolean("showDrawerLabels", settings.showDrawerLabels),
                 drawerScrimAlpha = json.optInt("drawerScrimAlpha", settings.drawerScrimAlpha).coerceIn(0, 100),
                 openKeyboardInDrawer = json.optBoolean("openKeyboardInDrawer", settings.openKeyboardInDrawer),
+                drawerLayout = json.readEnum("drawerLayout", settings.drawerLayout),
+                showDrawerIndex = json.optBoolean("showDrawerIndex", settings.showDrawerIndex),
+                searchHiddenApps = json.optBoolean("searchHiddenApps", settings.searchHiddenApps),
+                enterAction = json.readEnum("enterAction", settings.enterAction),
+                trackUsage = json.optBoolean("trackUsage", settings.trackUsage),
+                searchSystemSettings = json.optBoolean("searchSystemSettings", settings.searchSystemSettings),
+                searchCalculator = json.optBoolean("searchCalculator", settings.searchCalculator),
+                // A restored file can switch contact search on, but the permission is checked again
+                // before every query, so it does nothing until the person grants it here.
+                searchContacts = json.optBoolean("searchContacts", settings.searchContacts),
+                gestures = if (json.has("gestures")) GestureBinding.decode(json.optString("gestures")) else settings.gestures,
+                iconPack = if (json.has("iconPack")) json.optString("iconPack").takeIf { it.isNotBlank() } else settings.iconPack,
+                iconOverrides = json.optJSONObject("iconOverrides")?.toStringMap() ?: settings.iconOverrides,
+                labelOverrides = json.optJSONObject("labelOverrides")?.toStringMap() ?: settings.labelOverrides,
+                badges = json.optBoolean("badges", settings.badges),
+                badgeStyle = json.readEnum("badgeStyle", settings.badgeStyle),
+                folders = json.optJSONObject("folders")?.let { Folder.decode(it.toString()) } ?: settings.folders,
+                folderShape = json.readEnum("folderShape", settings.folderShape),
+                sortFolders = json.optBoolean("sortFolders", settings.sortFolders),
+                lockLayout = json.optBoolean("lockLayout", settings.lockLayout),
+                homeSearchBar = json.optBoolean("homeSearchBar", settings.homeSearchBar),
+                showDockHint = json.optBoolean("showDockHint", settings.showDockHint),
+                dockBackgroundAlpha = json.optInt("dockBackgroundAlpha", settings.dockBackgroundAlpha).coerceIn(0, 100),
+                markNewApps = json.optBoolean("markNewApps", settings.markNewApps),
                 showDock = json.optBoolean("showDock", settings.showDock),
                 dockColumns = dockColumns,
                 showDockLabels = json.optBoolean("showDockLabels", settings.showDockLabels),
@@ -287,7 +495,23 @@ class SettingsRepository(context: Context) {
         true
     }.getOrDefault(false)
 
-    private companion object {
+    internal companion object {
+        /**
+         * Version 1: the original export. Version 2 adds drawer, search, gesture, icon, badge and
+         * folder settings under new keys, so a version-1 file simply leaves those at their current
+         * values. A file from a newer Umbreon is read for the keys this version knows.
+         */
+        const val EXPORT_VERSION = 2
+
+        /** Brings an older export up to the current shape. Rejects files that are not exports. */
+        fun migrate(json: JSONObject): JSONObject {
+            val format = json.optString("format", "")
+            require(format.isEmpty() || format == "umbreon-settings") { "Not an Umbreon settings file" }
+            require(json.has("version")) { "Not an Umbreon settings file" }
+            // v1 -> v2: no renamed keys, only additions, so nothing to rewrite yet.
+            return json
+        }
+
         const val MIN_DOCK_COLUMNS = 3
         const val MAX_DOCK_COLUMNS = 6
         const val FILE_NAME = "umbreon_settings"
@@ -301,6 +525,29 @@ class SettingsRepository(context: Context) {
         const val KEY_DRAWER_LABELS = "drawer_labels"
         const val KEY_SCRIM = "drawer_scrim"
         const val KEY_DRAWER_KEYBOARD = "drawer_keyboard"
+        const val KEY_DRAWER_LAYOUT = "drawer_layout"
+        const val KEY_DRAWER_INDEX = "drawer_index"
+        const val KEY_SEARCH_HIDDEN = "search_hidden"
+        const val KEY_ENTER_ACTION = "enter_action"
+        const val KEY_TRACK_USAGE = "track_usage"
+        const val KEY_SEARCH_SETTINGS = "search_settings"
+        const val KEY_SEARCH_CALCULATOR = "search_calculator"
+        const val KEY_SEARCH_CONTACTS = "search_contacts"
+        const val KEY_GESTURES = "gestures"
+        const val KEY_ICON_PACK = "icon_pack"
+        const val KEY_BADGES = "badges"
+        const val KEY_FOLDERS = "folders"
+        const val KEY_FOLDER_SHAPE = "folder_shape"
+        const val KEY_SORT_FOLDERS = "sort_folders"
+        const val KEY_LOCK_LAYOUT = "lock_layout"
+        const val KEY_HOME_SEARCH = "home_search"
+        const val KEY_DOCK_HINT = "dock_hint"
+        const val KEY_DOCK_ALPHA = "dock_alpha"
+        const val KEY_MARK_NEW = "mark_new"
+        const val KEY_PINNED_SHORTCUTS = "pinned_shortcuts"
+        const val KEY_BADGE_STYLE = "badge_style"
+        const val KEY_ICON_OVERRIDES = "icon_overrides"
+        const val KEY_LABEL_OVERRIDES = "label_overrides"
         const val KEY_SHOW_DOCK = "show_dock"
         const val KEY_DOCK_COLUMNS = "dock_columns"
         const val KEY_DOCK_LABELS = "dock_labels"
@@ -311,6 +558,7 @@ class SettingsRepository(context: Context) {
         const val KEY_HIDDEN = "hidden"
         const val KEY_WIDGETS = "widgets"
         const val KEY_PENDING_WIDGET = "pending_widget"
+        const val KEY_PENDING_PIN_WIDGET = "pending_pin_widget_id"
     }
 }
 
@@ -326,3 +574,18 @@ private inline fun <reified E : Enum<E>> JSONObject.readEnum(key: String, fallba
 
 private fun JSONArray.toStringList(): List<String> =
     (0 until length()).mapNotNull { optString(it, null)?.takeIf { value -> value.isNotBlank() } }
+
+private fun JSONObject.toStringMap(): Map<String, String> =
+    keys().asSequence().mapNotNull { key -> optString(key, "").takeIf { it.isNotBlank() }?.let { key to it } }.toMap()
+
+/** One `key<TAB>value` pair per line. Keys and values never contain tabs or newlines. */
+internal fun encodeMap(map: Map<String, String>): String =
+    map.entries.joinToString("\n") { (key, value) -> "$key\t${value.replace('\n', ' ').replace('\t', ' ')}" }
+
+internal fun decodeMap(text: String?): Map<String, String> {
+    if (text.isNullOrEmpty()) return emptyMap()
+    return text.split('\n').mapNotNull { line ->
+        val parts = line.split('\t', limit = 2)
+        if (parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) parts[0] to parts[1] else null
+    }.toMap()
+}

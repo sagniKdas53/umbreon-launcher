@@ -1,7 +1,14 @@
 package io.github.sagnikdas53.umbreon.ui
 
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Icon
+import io.github.sagnikdas53.umbreon.data.DockItem
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +35,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import io.github.sagnikdas53.umbreon.data.AppEntry
+import io.github.sagnikdas53.umbreon.data.GestureType
 import io.github.sagnikdas53.umbreon.data.IconSpec
 import io.github.sagnikdas53.umbreon.data.UmbreonSettings
 import io.github.sagnikdas53.umbreon.widget.WidgetHostController
@@ -40,10 +48,11 @@ import android.graphics.Rect as AndroidRect
 @Composable
 fun HomeScreen(
     settings: UmbreonSettings,
-    favorites: List<AppEntry>,
+    dock: List<DockItem>,
     iconSpec: IconSpec,
     controller: WidgetHostController,
-    onOpenDrawer: () -> Unit,
+    onGesture: (GestureType) -> Unit,
+    doubleTapEnabled: Boolean,
     onHomeMenu: () -> Unit,
     onAppClick: (AppEntry, AndroidRect) -> Unit,
     onAppLongClick: (AppEntry, AndroidRect) -> Unit,
@@ -51,6 +60,9 @@ fun HomeScreen(
     onClockClick: () -> Unit,
     onDateClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onFolderClick: (DockItem.Group) -> Unit = {},
+    onFolderLongClick: (DockItem.Group) -> Unit = {},
+    onSearchClick: () -> Unit = {},
 ) {
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
@@ -60,24 +72,20 @@ fun HomeScreen(
         modifier = modifier
             .fillMaxSize()
             .pointerInput(swipeThreshold) {
-                var travelled = 0f
-                detectVerticalDragGestures(
-                    onDragStart = { travelled = 0f },
-                    onDragEnd = {
-                        // Up anywhere on the home screen opens the drawer; so does a pull down,
-                        // which is the muscle memory people bring from search-first launchers.
-                        if (kotlin.math.abs(travelled) > swipeThreshold) onOpenDrawer()
-                    },
-                    onVerticalDrag = { _, amount -> travelled += amount },
-                )
+                detectHomeSwipes(swipeThreshold) { gesture -> onGesture(gesture) }
             }
-            .pointerInput(Unit) {
+            .pointerInput(doubleTapEnabled) {
                 detectTapGestures(
+                    onDoubleTap = if (doubleTapEnabled) {
+                        { onGesture(GestureType.DOUBLE_TAP) }
+                    } else {
+                        null
+                    },
                     onLongPress = {
                         // Tapping empty wallpaper gives no visual feedback, so give it a bump.
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                         onHomeMenu()
-                    }
+                    },
                 )
             },
     ) {
@@ -111,13 +119,19 @@ fun HomeScreen(
                 )
             }
 
+            if (settings.homeSearchBar) {
+                HomeSearchBar(onClick = onSearchClick, modifier = Modifier.padding(bottom = 12.dp))
+            }
+
             if (settings.showDock) {
                 Dock(
-                    favorites = favorites,
+                    items = dock,
                     settings = settings,
                     iconSpec = iconSpec,
                     onAppClick = onAppClick,
                     onAppLongClick = onAppLongClick,
+                    onFolderClick = onFolderClick,
+                    onFolderLongClick = onFolderLongClick,
                 )
             }
 
@@ -127,45 +141,92 @@ fun HomeScreen(
 }
 
 @Composable
+private fun HomeSearchBar(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(28.dp))
+            .background(Color.White.copy(alpha = 0.16f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 12.dp),
+    ) {
+        Icon(Icons.Default.Search, contentDescription = null, tint = Color.White)
+        Text("Search", style = MaterialTheme.typography.bodyLarge, color = Color.White.copy(alpha = 0.85f))
+    }
+}
+
+@Composable
 private fun Dock(
-    favorites: List<AppEntry>,
+    items: List<DockItem>,
     settings: UmbreonSettings,
     iconSpec: IconSpec,
     onAppClick: (AppEntry, AndroidRect) -> Unit,
     onAppLongClick: (AppEntry, AndroidRect) -> Unit,
+    onFolderClick: (DockItem.Group) -> Unit,
+    onFolderLongClick: (DockItem.Group) -> Unit,
 ) {
-    if (favorites.isEmpty()) {
-        Text(
-            text = "Swipe up for your apps · long-press to add favourites here",
-            style = MaterialTheme.typography.labelMedium,
-            color = Color.White.copy(alpha = 0.7f),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 12.dp),
-        )
+    if (items.isEmpty()) {
+        if (settings.showDockHint) {
+            Text(
+                text = "Swipe up for your apps · long-press to add favourites here",
+                style = MaterialTheme.typography.labelMedium,
+                color = Color.White.copy(alpha = 0.7f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 12.dp),
+            )
+        }
         return
     }
 
+    val background = settings.dockBackgroundAlpha
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (background > 0) {
+                    Modifier
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = background / 100f))
+                        .padding(vertical = 4.dp)
+                } else {
+                    Modifier
+                }
+            ),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.Bottom,
     ) {
-        for (entry in favorites.take(settings.dockColumns)) {
-            AppTile(
-                entry = entry,
-                spec = iconSpec,
-                iconSizeDp = settings.iconSizeDp,
-                showLabel = settings.showDockLabels,
-                onClick = { bounds -> onAppClick(entry, bounds) },
-                onLongClick = { bounds -> onAppLongClick(entry, bounds) },
-                modifier = Modifier.weight(1f),
-                labelColor = Color.White,
-                labelShadow = true,
-            )
+        val labelColor = if (background >= 60) MaterialTheme.colorScheme.onSurface else Color.White
+        for (item in items.take(settings.dockColumns)) {
+            when (item) {
+                is DockItem.App -> AppTile(
+                    entry = item.entry,
+                    spec = iconSpec,
+                    iconSizeDp = settings.iconSizeDp,
+                    showLabel = settings.showDockLabels,
+                    onClick = { bounds -> onAppClick(item.entry, bounds) },
+                    onLongClick = { bounds -> onAppLongClick(item.entry, bounds) },
+                    modifier = Modifier.weight(1f),
+                    labelColor = labelColor,
+                    labelShadow = background < 60,
+                )
+                is DockItem.Group -> FolderTile(
+                    folder = item,
+                    spec = iconSpec,
+                    iconSizeDp = settings.iconSizeDp,
+                    shape = settings.folderShape,
+                    showLabel = settings.showDockLabels,
+                    labelColor = labelColor,
+                    onClick = { onFolderClick(item) },
+                    onLongClick = { onFolderLongClick(item) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
         // Keep the pinned apps aligned to a fixed grid instead of stretching across the screen.
-        repeat((settings.dockColumns - favorites.size).coerceAtLeast(0)) {
+        repeat((settings.dockColumns - items.size).coerceAtLeast(0)) {
             Spacer(Modifier.weight(1f))
         }
     }

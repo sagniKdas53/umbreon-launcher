@@ -10,9 +10,20 @@ to send anywhere and nothing for it to fetch.
 
 - **Home screen** — clock and date over your wallpaper, an optional dock of favourites, and app
   widgets if you want them.
-- **App drawer** — swipe up (or down) anywhere on the home screen. Alphabetical grid, with a search
-  box that ranks by exact match, prefix, word start, initials (`gm` finds Google Maps), substring
-  and finally a loose subsequence, so `clndr` still finds Calendar. Press enter to open the top hit.
+- **App drawer** — swipe up (or down) anywhere on the home screen. Alphabetical grid or list, with
+  an optional letter index and a "frequently used" row (opt-in, counted on the device only). The
+  search box ranks by exact match, prefix, word start, initials (`gm` finds Google Maps), substring
+  and finally a loose subsequence, so `clndr` still finds Calendar. It can also search hidden apps,
+  pinned shortcuts, system settings pages, a built-in calculator and, if you grant the permission,
+  your contacts. There is no web search: nothing you type leaves the phone.
+- **Gestures** — swipe up, swipe down, double tap and the home button can each open the drawer,
+  search, notifications, quick settings, recent apps, lock the screen or launch an app.
+- **Dock folders** — group apps into folders on the dock, with a choice of folder shape.
+- **Notification badges** — dots or counts on icons, with notification previews in the long-press
+  menu (opt-in; read in memory only, never stored).
+- **Icon packs** — any ADW/Nova-style icon pack, plus a per-app icon and name override.
+- **Pinned shortcuts and widgets** — "add to home screen" from other apps is accepted; pinned
+  shortcuts show up in the drawer and in search.
 - **Widgets** — add, reorder, resize and remove home-screen widgets, including ones that need the
   system bind dialog or their own configuration screen.
 - **Long-press an app** — its app shortcuts, pin to dock, hide from drawer, app info, uninstall.
@@ -22,35 +33,36 @@ to send anywhere and nothing for it to fetch.
   dominant colour so the grid stays even.
 - **Themes** — light, dark, or true black for OLED panels, with Material You colours from your
   wallpaper on Android 12+.
-- **Backup** — export and restore your settings as a JSON file through the system file picker.
+- **Backup** — pick a folder once and Umbreon writes `umbreon-backup.json` there, by hand or
+  automatically a few seconds after any change. You can also export and import a JSON file
+  anywhere through the system file picker. Android's own cloud backup is switched off, so the file
+  you choose is the only copy.
 
-Everything runs in one activity with no background services and no scheduled work: when you are not
-looking at the launcher, it is not doing anything.
+Everything runs in one activity with no scheduled work. The only services are the optional
+notification listener (for badges) and the optional accessibility service (for the lock-screen,
+notifications and recents gestures), and both do nothing unless you turn them on.
 
 ## What is deliberately absent
 
 | | |
 |---|---|
 | Network access | The manifest strips `INTERNET`, `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE` and `AD_ID` with `tools:node="remove"`, and `./gradlew verifyNoNetworkPermission` fails the build if any dependency ever adds one back. |
-| Runtime permissions | None are requested. The only manifest permission is `BIND_APPWIDGET`, which Android requires of any app that hosts widgets. |
+| Permissions | `BIND_APPWIDGET`, which Android requires of any app that hosts widgets, and `READ_CONTACTS`, which is requested only when you turn on contact search. The build fails if any other permission appears. The notification listener and accessibility service are each enabled by you in system settings, and the accessibility service only performs global actions (lock, notifications, quick settings, recents); it reads no screen content. |
+| Cloud backup | `allowBackup` is off and the extraction rules exclude everything. Backups are only the file you write yourself. |
 | Trackers | No analytics, crash reporting, or advertising SDKs. The dependency list is AndroidX plus Kotlin coroutines. |
 | Dependency metadata | `dependenciesInfo` is disabled, so the APK carries no Google-signed dependency blob. |
 | Bloat | R8 in full mode with resource shrinking on release builds; no `QUERY_ALL_PACKAGES`, only a `<queries>` entry for launchable activities. |
 
 ## Known limitations
 
-- **Pinned shortcuts and widgets from other apps** ("add to home screen" inside Chrome, Contacts,
-  and similar) are not accepted yet. Umbreon has no free-form icon grid to put them on, and
-  half-supporting the pin request would be worse than declining it. Add widgets from the launcher's
-  own picker instead: long-press the home screen → Widgets.
+- **Pinned shortcuts live in the drawer**, not on a free-form icon grid, since the home screen has
+  none. Pinned widgets go into the home-screen widget stack.
 - **The home screen is a fixed layout**, not a draggable grid: clock, a vertical stack of widgets,
   and a dock. This is deliberate — it is what keeps the launcher small and predictable.
-- **No icon packs.** Icon shape, size and themed icons are configurable; third-party icon packs are
-  not read.
 - **Work-profile pins and hidden apps do not survive a move to another device.** An app is
   identified by its component plus the serial number of the profile it lives in, and that serial is
   assigned by the device that created the profile. Personal-profile entries come through a backup
-  restore, a device transfer or a JSON import intact, because the primary user is serial 0
+  JSON import intact, because the primary user is serial 0
   everywhere; a work-profile entry restored onto a device whose work profile was given a different
   serial simply will not match, and is dropped. Re-pin and re-hide those by hand after a move.
   Fixing this properly needs a profile identity that is portable between devices, which a serial is
@@ -136,9 +148,18 @@ app/src/main/java/io/github/sagnikdas53/umbreon/
 │   ├── AppEntry.kt        launchable activity + its profile
 │   ├── AppRepository.kt   live app list across profiles
 │   ├── AppSearch.kt       search ranking (pure Kotlin, unit tested)
+│   ├── Calculator.kt      the search box's calculator
+│   ├── SearchExtras.kt    settings pages and contacts in search
+│   ├── Gestures.kt        gesture bindings
+│   ├── IconPacks.kt       icon pack parsing
 │   ├── IconCache.kt       icon rendering, masking and caching
+│   ├── Folders.kt         dock folders
+│   ├── PinnedShortcuts.kt shortcuts pinned by other apps
+│   ├── FileBackup.kt      backups to a folder you pick
+│   ├── UsageStore.kt      on-device launch counts (opt-in)
 │   ├── LauncherActions.kt launching, app info, uninstall, shortcuts
 │   └── Settings.kt        preferences, favourites, hidden apps, widgets
+├── system/                notification badges and the accessibility service
 ├── widget/                AppWidgetHost lifecycle and the bind/configure flow
 └── ui/                    Compose screens
 ```

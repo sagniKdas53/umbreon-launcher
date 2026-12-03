@@ -18,7 +18,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Settings
@@ -57,6 +56,7 @@ import kotlinx.coroutines.withContext
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeMenuSheet(
+    layoutLocked: Boolean = false,
     onDismiss: () -> Unit,
     onManageWidgets: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -64,17 +64,19 @@ fun HomeMenuSheet(
     val context = LocalContext.current
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState()) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
-            SheetRow(
-                label = stringResource(R.string.widgets),
-                icon = Icons.Default.Add,
-                onClick = {
-                    onDismiss()
-                    onManageWidgets()
-                },
-            )
+            if (!layoutLocked) {
+                SheetRow(
+                    label = stringResource(R.string.widgets),
+                    icon = Icons.Default.Add,
+                    onClick = {
+                        onDismiss()
+                        onManageWidgets()
+                    },
+                )
+            }
             SheetRow(
                 label = stringResource(R.string.wallpaper),
-                icon = Icons.Default.Home,
+                icon = UmbreonIcons.Wallpaper,
                 onClick = {
                     LauncherActions.openWallpaperPicker(context)
                     onDismiss()

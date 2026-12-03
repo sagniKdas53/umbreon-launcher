@@ -136,6 +136,17 @@ object LauncherActions {
         safeStart(context, chooser, "No wallpaper picker on this device")
     }
 
+    /** A system settings page found through search. */
+    fun openSettingsPage(context: Context, action: String) {
+        safeStart(context, Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), "This device has no such settings page")
+    }
+
+    /** Opens a contact in the system contacts app. Only the contact's own URI is passed on. */
+    fun openContact(context: Context, uri: android.net.Uri) {
+        val intent = Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        safeStart(context, intent, "No contacts app found")
+    }
+
     fun openHomeSettings(context: Context) {
         val intent = Intent(Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         safeStart(context, intent, "Open Settings to choose a default launcher")

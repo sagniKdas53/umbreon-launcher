@@ -3,6 +3,8 @@ package io.github.sagnikdas53.umbreon.ui
 import android.content.pm.ShortcutInfo
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Star
@@ -40,6 +43,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.sagnikdas53.umbreon.R
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.IconButton
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.sagnikdas53.umbreon.system.BadgeListener
+import io.github.sagnikdas53.umbreon.system.Badges
 import io.github.sagnikdas53.umbreon.data.AppEntry
 import io.github.sagnikdas53.umbreon.data.IconSpec
 import io.github.sagnikdas53.umbreon.data.LauncherActions
@@ -59,6 +68,9 @@ fun AppActionsSheet(
     onDismiss: () -> Unit,
     onToggleFavorite: () -> Unit,
     onToggleHidden: () -> Unit,
+    onCustomize: () -> Unit = {},
+    onAddToFolder: () -> Unit = {},
+    onRemoveFromFolder: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -70,11 +82,25 @@ fun AppActionsSheet(
         shortcuts = withContext(Dispatchers.IO) { LauncherActions.shortcuts(context, entry) }
     }
 
+    val notifications by Badges.state.collectAsStateWithLifecycle()
+    val previews = if (settings.badges) {
+        notifications["${entry.key.packageName}/${entry.key.userSerial}"]?.previews.orEmpty()
+    } else {
+        emptyList()
+    }
+
     val isFavorite = settings.isFavorite(entry.key)
     val isHidden = settings.isHidden(entry.key)
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        Column(modifier = Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
+        // Scrolls, so notification previews and shortcuts can never push App info and
+        // Uninstall off the bottom of the screen.
+        Column(
+            modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(bottom = 12.dp),
+        ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -101,6 +127,37 @@ fun AppActionsSheet(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                }
+            }
+
+            if (previews.isNotEmpty()) {
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                for (preview in previews) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                preview.title,
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (preview.text.isNotBlank()) {
+                                Text(
+                                    preview.text,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        IconButton(onClick = { BadgeListener.dismiss(preview.key) }) {
+                            Icon(Icons.Default.Close, contentDescription = "Dismiss")
+                        }
+                    }
                 }
             }
 
@@ -131,19 +188,49 @@ fun AppActionsSheet(
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
 
-            SheetRow(
-                label = stringResource(if (isFavorite) R.string.unpin_from_dock else R.string.pin_to_dock),
-                icon = Icons.Default.Star,
-                onClick = {
-                    onToggleFavorite()
-                    onDismiss()
-                },
-            )
+            val folderId = settings.folderOf(entry.key)
+            if (!settings.lockLayout) {
+                SheetRow(
+                    label = stringResource(if (isFavorite) R.string.unpin_from_dock else R.string.pin_to_dock),
+                    icon = Icons.Default.Star,
+                    onClick = {
+                        onToggleFavorite()
+                        onDismiss()
+                    },
+                )
+                if (folderId != null) {
+                    SheetRow(
+                        label = "Remove from ${settings.folders[folderId]?.name ?: "folder"}",
+                        icon = Icons.Default.Close,
+                        onClick = {
+                            onRemoveFromFolder()
+                            onDismiss()
+                        },
+                    )
+                } else {
+                    SheetRow(
+                        label = "Add to a dock folder",
+                        icon = Icons.Default.Add,
+                        onClick = {
+                            onAddToFolder()
+                            onDismiss()
+                        },
+                    )
+                }
+            }
             SheetRow(
                 label = stringResource(if (isHidden) R.string.unhide_app else R.string.hide_app),
                 icon = Icons.Default.Lock,
                 onClick = {
                     onToggleHidden()
+                    onDismiss()
+                },
+            )
+            SheetRow(
+                label = "Change name or icon",
+                icon = Icons.Default.Edit,
+                onClick = {
+                    onCustomize()
                     onDismiss()
                 },
             )

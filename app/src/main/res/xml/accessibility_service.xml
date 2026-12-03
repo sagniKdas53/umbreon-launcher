@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Umbreon's gesture service asks for no events and cannot retrieve window content, so it sees
+  nothing on screen. It exists only to perform global actions (lock, notifications, quick
+  settings, recents) when a home-screen gesture asks for one.
+-->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeAnnouncement"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagDefault"
+    android:canRetrieveWindowContent="false"
+    android:canPerformGestures="false"
+    android:notificationTimeout="0"
+    android:packageNames="io.github.sagnikdas53.umbreon"
+    android:description="@string/accessibility_description"
+    android:summary="@string/accessibility_summary" />

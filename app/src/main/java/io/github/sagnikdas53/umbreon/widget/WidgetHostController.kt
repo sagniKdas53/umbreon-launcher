@@ -258,12 +258,13 @@ class WidgetHostController(
     private fun pruneOrphanIds() {
         val known = settings.current.widgets.map { it.id }.toSet()
         val owned = runCatching { host.appWidgetIds }.getOrNull() ?: return
+        val pinning = settings.pendingPinWidgetId
         for (id in owned) {
-            if (id !in known && id != pendingId) runCatching { host.deleteAppWidgetId(id) }
+            if (id !in known && id != pendingId && id != pinning) runCatching { host.deleteAppWidgetId(id) }
         }
     }
 
-    private companion object {
+    internal companion object {
         // Arbitrary but stable: changing it would orphan every widget the user has added.
         const val HOST_ID = 0x554D
         const val REQUEST_BIND = 0x5700

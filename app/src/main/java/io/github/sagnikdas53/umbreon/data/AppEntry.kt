@@ -22,7 +22,10 @@ data class AppKey(
     val className: String,
     val userSerial: Long,
 ) {
-    fun serialize(): String = "$packageName/$className/$userSerial"
+    /** Built once, since hidden and pinned lookups compare it for every app on every change. */
+    private val serialized: String = "$packageName/$className/$userSerial"
+
+    fun serialize(): String = serialized
 
     companion object {
         fun deserialize(value: String): AppKey? {
@@ -52,13 +55,30 @@ class AppEntry(
     val info: LauncherActivityInfo,
     /** Bumped by [AppRepository] whenever the system reports this package changed. */
     val version: Int = 0,
+    /** `packPackage/drawableName` chosen for this app, or null. */
+    val iconOverride: String? = null,
+    /** The label the app itself reports, before any rename. */
+    val originalLabel: String = label,
 ) {
+    /** A copy with the person's rename and icon choice applied. */
+    fun withOverrides(label: String?, icon: String?): AppEntry =
+        if (label == null && icon == iconOverride && this.label == originalLabel) this
+        else AppEntry(key, label ?: originalLabel, user, isWork, info, version, icon, originalLabel)
+
     val componentName: ComponentName get() = info.componentName
     val packageName: String get() = key.packageName
 
-    override fun equals(other: Any?): Boolean =
-        other is AppEntry && other.key == key && other.label == label && other.version == version
+    /** Normalised search keys, computed once per entry rather than on every keystroke. */
+    val searchKey: AppSearch.Prepared by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        // A renamed app is still found by the name it shipped with, through the package tier.
+        AppSearch.Prepared(label, if (label == originalLabel) key.packageName else "$originalLabel ${key.packageName}")
+    }
 
-    override fun hashCode(): Int = (key.hashCode() * 31 + label.hashCode()) * 31 + version
+    override fun equals(other: Any?): Boolean =
+        other is AppEntry && other.key == key && other.label == label && other.version == version &&
+            other.iconOverride == iconOverride
+
+    override fun hashCode(): Int = ((key.hashCode() * 31 + label.hashCode()) * 31 + version) * 31 +
+        iconOverride.hashCode()
     override fun toString(): String = "AppEntry(${key.serialize()}, $label, v$version)"
 }
