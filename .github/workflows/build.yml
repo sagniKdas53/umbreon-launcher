@@ -1,9 +1,28 @@
 name: Build
 
+# Only build when something that affects the APK changes. Docs, release notes and other
+# non-code edits skip this workflow entirely so they cost no Actions minutes.
+# Run it by hand from the Actions tab (workflow_dispatch) if you ever need a build anyway.
 on:
   push:
     branches: [main, "claude/**"]
+    paths:
+      - "app/**"
+      - "gradle/**"
+      - "*.gradle.kts"
+      - "gradle.properties"
+      - "gradlew"
+      - "gradlew.bat"
+      - ".github/workflows/build.yml"
   pull_request:
+    paths:
+      - "app/**"
+      - "gradle/**"
+      - "*.gradle.kts"
+      - "gradle.properties"
+      - "gradlew"
+      - "gradlew.bat"
+      - ".github/workflows/build.yml"
   workflow_dispatch:
 
 concurrency:
