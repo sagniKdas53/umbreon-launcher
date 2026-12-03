@@ -43,12 +43,8 @@ jobs:
         run: ./gradlew assembleDebug --stacktrace
 
       - name: Assemble release
+        # Always unsigned here: only release.yml, on a tag, ever touches the signing key.
         run: ./gradlew assembleRelease --stacktrace
-        env:
-          UMBREON_STORE_FILE: ${{ secrets.UMBREON_STORE_FILE }}
-          UMBREON_STORE_PASSWORD: ${{ secrets.UMBREON_STORE_PASSWORD }}
-          UMBREON_KEY_ALIAS: ${{ secrets.UMBREON_KEY_ALIAS }}
-          UMBREON_KEY_PASSWORD: ${{ secrets.UMBREON_KEY_PASSWORD }}
 
       - name: Verify the app cannot reach the network
         run: ./gradlew verifyNoNetworkPermission --stacktrace
