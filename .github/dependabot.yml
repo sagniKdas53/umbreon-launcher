@@ -1,0 +1,27 @@
+# Dependabot checks for dependency updates once a month.
+# Minor and patch updates are grouped into one PR per ecosystem to keep noise low;
+# major updates still get their own PR so breaking changes are reviewed separately.
+version: 2
+updates:
+  # Gradle: AGP, Kotlin, AndroidX, Compose and everything in gradle/libs.versions.toml
+  - package-ecosystem: "gradle"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 5
+    groups:
+      gradle-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
+
+  # GitHub Actions used by the build and release workflows
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    groups:
+      actions-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
