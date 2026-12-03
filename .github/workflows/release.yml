@@ -89,10 +89,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" "$APK" "$APK.sha256" \
-            --title "Umbreon $VERSION" \
-            --notes-file .github/release-notes.md \
-            --verify-tag
+          # The tag may come from a release drafted in the GitHub UI; fill that one in if so.
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$APK" "$APK.sha256" --clobber
+            gh release edit "$GITHUB_REF_NAME" --title "Umbreon $VERSION" \
+              --notes-file .github/release-notes.md --draft=false
+          else
+            gh release create "$GITHUB_REF_NAME" "$APK" "$APK.sha256" \
+              --title "Umbreon $VERSION" \
+              --notes-file .github/release-notes.md \
+              --verify-tag
+          fi
 
       - name: Remove the signing key
         if: always()
