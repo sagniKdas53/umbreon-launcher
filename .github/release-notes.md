@@ -2,6 +2,8 @@ The first release of Umbreon, a private home screen for Android that holds no ne
 
 **Install:** download `umbreon-*.apk` below, open it on the phone and allow installing from your browser or file manager when asked. Then press home and choose Umbreon. You can check the download against the `.sha256` file.
 
+If Play Protect blocks the install (it does in India for any app that can use notification access or accessibility), install from a computer instead with `adb install -r umbreon-*.apk`. Steps are in [docs/developer-verification.md](https://github.com/sagniKdas53/umbreon-launcher/blob/main/docs/developer-verification.md#1-install-over-adb-for-now).
+
 **Works on:** Android 8.0 and newer, phones and tablets, any processor (one universal APK, no native code).
 
 **Setting it as the default home app:**

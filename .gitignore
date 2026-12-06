@@ -19,3 +19,6 @@ keystore.properties
 *.aar
 captures/
 .kotlin/
+
+# Developer verification snippet: added only to the release that proves key ownership
+app/src/release/assets/adi-registration.properties
