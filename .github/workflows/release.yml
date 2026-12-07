@@ -124,7 +124,7 @@ jobs:
 
       - name: Attach the APK to this run (manual runs only)
         if: github.event_name == 'workflow_dispatch'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: umbreon-${{ env.VERSION }}-signed
           path: |
