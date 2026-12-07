@@ -136,7 +136,16 @@ Actions**:
 Keep `umbreon.jks` and its passwords backed up somewhere safe and never commit them. Every future
 update must be signed with the same key, or Android will refuse to install it over the old one.
 
+Running the Release workflow by hand from the Actions tab builds the same signed APK without
+publishing anything and attaches it to the run. To keep the release installable on certified phones
+once Google's developer verification rolls out (from January 2027), register the package name and
+this key as described in [docs/developer-verification.md](docs/developer-verification.md).
+
 ## Installing
+
+In India, Play Protect blocks installing Umbreon from a browser or file manager because it asks for
+notification access and accessibility. Installing with `adb` is not affected; see
+[docs/developer-verification.md](docs/developer-verification.md#1-install-over-adb-for-now).
 
 The debug build is signed with the local debug key, so it installs as it comes out of the box. It
 carries the `.debug` application id suffix and sits alongside a release install rather than

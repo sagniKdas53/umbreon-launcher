@@ -1,9 +1,10 @@
 import com.android.build.api.artifact.SingleArtifact
 import java.util.Properties
+import org.jetbrains.kotlin.gradle.dsl.JvmDefaultMode
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
 }
 
@@ -28,6 +29,14 @@ fun secret(key: String, env: String): String? =
         ?: System.getenv(env)?.takeIf { it.isNotBlank() }
 
 val releaseStoreFile = secret("storeFile", "UMBREON_STORE_FILE")
+
+kotlin {
+    compilerOptions {
+        jvmTarget = JvmTarget.JVM_17
+        // Same as the old -Xjvm-default=all: real interface default methods, no DefaultImpls.
+        jvmDefault = JvmDefaultMode.NO_COMPATIBILITY
+    }
+}
 
 android {
     namespace = "io.github.sagnikdas53.umbreon"
@@ -76,11 +85,6 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
-    }
-
-    kotlinOptions {
-        jvmTarget = "17"
-        freeCompilerArgs += listOf("-Xjvm-default=all")
     }
 
     buildFeatures {
