@@ -8,11 +8,22 @@ name: Release
 #   UMBREON_KEY_ALIAS        key alias
 #   UMBREON_KEY_PASSWORD     key password
 #
+# Optional, only while proving key ownership for Android developer verification
+# (see docs/developer-verification.md):
+#
+#   UMBREON_ADI_REGISTRATION  the snippet the Android Developer Console shows under "Upload APK".
+#                             It is packaged as assets/adi-registration.properties in this release
+#                             only. Delete the secret once the package shows as Registered.
+#
 # The job refuses to publish an unsigned APK.
 
 on:
   push:
     tags: ["v*"]
+  # Run by hand from the Actions tab to build the same signed APK without publishing a release.
+  # It is attached to the run as an artifact, e.g. to upload to the Android Developer Console
+  # when proving ownership of the signing key.
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -42,7 +53,7 @@ jobs:
       - name: Check the tag matches versionName
         run: |
           version=$(sed -n 's/^ *versionName = "\(.*\)"/\1/p' app/build.gradle.kts)
-          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+          if [ "$GITHUB_EVENT_NAME" = "push" ] && [ "v$version" != "$GITHUB_REF_NAME" ]; then
             echo "::error::Tag $GITHUB_REF_NAME does not match versionName $version"
             exit 1
           fi
@@ -58,6 +69,16 @@ jobs:
           fi
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/umbreon-release.jks"
           echo "UMBREON_STORE_FILE=$RUNNER_TEMP/umbreon-release.jks" >> "$GITHUB_ENV"
+
+      - name: Add the developer verification snippet (optional)
+        env:
+          ADI_REGISTRATION: ${{ secrets.UMBREON_ADI_REGISTRATION }}
+        run: |
+          if [ -n "$ADI_REGISTRATION" ]; then
+            mkdir -p app/src/release/assets
+            printf '%s\n' "$ADI_REGISTRATION" > app/src/release/assets/adi-registration.properties
+            echo "::notice::This release carries assets/adi-registration.properties for developer verification."
+          fi
 
       - name: Unit tests
         run: ./gradlew testReleaseUnitTest --stacktrace
@@ -75,6 +96,22 @@ jobs:
           test -f "$apk" || { echo "::error::Signed APK not found (unsigned build?)"; ls app/build/outputs/apk/release; exit 1; }
           bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$bt/apksigner" verify --verbose --print-certs "$apk"
+          # The fingerprint Android developer verification asks for, shown on the run's summary page.
+          fp=$("$bt/apksigner" verify --print-certs "$apk" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1 \
+            | tr 'a-f' 'A-F' | sed 's/../&:/g; s/:$//')
+          {
+            echo "### Signing certificate"
+            echo
+            echo "Package \`$("$bt/aapt2" dump packagename "$apk")\`, SHA-256 fingerprint:"
+            echo
+            echo '```'
+            echo "$fp"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ -f app/src/release/assets/adi-registration.properties ] \
+             && ! unzip -l "$apk" | grep -q "assets/adi-registration.properties"; then
+            echo "::error::The verification snippet was set but is missing from the APK"; exit 1
+          fi
           "$bt/aapt2" dump badging "$apk" | grep -E "^(package|sdkVersion|targetSdkVersion|native-code|uses-permission)"
           if "$bt/aapt2" dump badging "$apk" | grep -q "android.permission.INTERNET"; then
             echo "::error::Release APK requests INTERNET"; exit 1
@@ -85,7 +122,18 @@ jobs:
           cat "$out.sha256"
           echo "APK=$out" >> "$GITHUB_ENV"
 
+      - name: Attach the APK to this run (manual runs only)
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: umbreon-${{ env.VERSION }}-signed
+          path: |
+            ${{ env.APK }}
+            ${{ env.APK }}.sha256
+          retention-days: 7
+
       - name: Publish the GitHub release
+        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -103,4 +151,4 @@ jobs:
 
       - name: Remove the signing key
         if: always()
-        run: rm -f "$RUNNER_TEMP/umbreon-release.jks"
+        run: rm -f "$RUNNER_TEMP/umbreon-release.jks" app/src/release/assets/adi-registration.properties
