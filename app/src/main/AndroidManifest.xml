@@ -27,6 +27,10 @@
          owner. Granted at install without a dialog; Umbreon only ever learns yes or no. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
+    <!-- Android 15 only lets the default home app see Private Space if it declares this (a normal
+         permission, no dialog). Its apps are listed only while the person has it unlocked. -->
+    <uses-permission android:name="android.permission.ACCESS_HIDDEN_PROFILES" />
+
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 
     <!--

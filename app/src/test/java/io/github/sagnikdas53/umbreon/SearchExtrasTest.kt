@@ -8,6 +8,8 @@ import io.github.sagnikdas53.umbreon.data.Calculator
 import io.github.sagnikdas53.umbreon.data.SystemSettingsSearch
 import io.github.sagnikdas53.umbreon.data.UsageStore
 import io.github.sagnikdas53.umbreon.ui.DrawerIndex
+import io.github.sagnikdas53.umbreon.ui.isPrivateSpaceQuery
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -135,5 +137,16 @@ class SearchExtrasTest {
         // A substring or subsequence alone is not enough.
         assertEquals(emptyList<String>(), find("ompo"))
         assertEquals(emptyList<String>(), find("c"))
+    }
+
+    @Test
+    fun `private space is found by name only`() {
+        assertTrue(isPrivateSpaceQuery("private"))
+        assertTrue(isPrivateSpaceQuery("Pri"))
+        assertTrue(isPrivateSpaceQuery("space"))
+        assertTrue(isPrivateSpaceQuery("private sp"))
+        assertFalse(isPrivateSpaceQuery("pr"))
+        assertFalse(isPrivateSpaceQuery("vate"))
+        assertFalse(isPrivateSpaceQuery("photos"))
     }
 }

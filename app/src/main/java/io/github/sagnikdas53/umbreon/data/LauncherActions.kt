@@ -154,6 +154,19 @@ object LauncherActions {
         safeStart(context, intent, "No phone app found")
     }
 
+    /**
+     * Opens the app store chooser for installing into Private Space, the same thing the system's
+     * own launcher offers. Android 15+ only; the store, not Umbreon, does any downloading.
+     */
+    fun installInPrivateSpace(context: Context, user: android.os.UserHandle) {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.VANILLA_ICE_CREAM) return
+        val launcherApps = context.getSystemService(LauncherApps::class.java) ?: return
+        runCatching {
+            val sender = launcherApps.getAppMarketActivityIntent(null, user) ?: error("no store")
+            context.startIntentSender(sender, null, 0, 0, 0)
+        }.onFailure { toast(context, "No app store found") }
+    }
+
     fun openHomeSettings(context: Context) {
         val intent = Intent(Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         safeStart(context, intent, "Open Settings to choose a default launcher")

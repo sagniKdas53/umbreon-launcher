@@ -125,7 +125,7 @@ class IconCache(context: Context, private val packs: IconPacks) {
         }
 
     private fun badged(entry: AppEntry, bitmap: Bitmap, size: Int): ImageBitmap {
-        if (!entry.isWork) return bitmap.asImageBitmap()
+        if (!entry.isWork && !entry.isPrivate) return bitmap.asImageBitmap()
 
         val badged = runCatching {
             packageManager.getUserBadgedIcon(BitmapDrawable(appContext.resources, bitmap), entry.user)

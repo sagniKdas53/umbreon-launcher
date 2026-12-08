@@ -59,11 +59,13 @@ class AppEntry(
     val iconOverride: String? = null,
     /** The label the app itself reports, before any rename. */
     val originalLabel: String = label,
+    /** Lives in Android 15's Private Space; only listed while that space is unlocked. */
+    val isPrivate: Boolean = false,
 ) {
     /** A copy with the person's rename and icon choice applied. */
     fun withOverrides(label: String?, icon: String?): AppEntry =
         if (label == null && icon == iconOverride && this.label == originalLabel) this
-        else AppEntry(key, label ?: originalLabel, user, isWork, info, version, icon, originalLabel)
+        else AppEntry(key, label ?: originalLabel, user, isWork, info, version, icon, originalLabel, isPrivate)
 
     val componentName: ComponentName get() = info.componentName
     val packageName: String get() = key.packageName

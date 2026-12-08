@@ -60,6 +60,8 @@ data class UmbreonSettings(
     val searchHiddenApps: Boolean = false,
     /** Hidden apps need the owner's fingerprint or PIN before they show anywhere. */
     val lockHiddenApps: Boolean = false,
+    /** Show Android 15's Private Space at the end of the drawer; off, only searching finds it. */
+    val showPrivateSpace: Boolean = true,
     val enterAction: EnterAction = EnterAction.OPEN_FIRST,
     /** Count launches on this device to offer frequently used apps. Off until turned on. */
     val trackUsage: Boolean = false,
@@ -315,6 +317,7 @@ class SettingsRepository(context: Context) {
             showDrawerIndex = prefs.getBoolean(KEY_DRAWER_INDEX, defaults.showDrawerIndex),
             searchHiddenApps = prefs.getBoolean(KEY_SEARCH_HIDDEN, defaults.searchHiddenApps),
             lockHiddenApps = prefs.getBoolean(KEY_LOCK_HIDDEN, defaults.lockHiddenApps),
+            showPrivateSpace = prefs.getBoolean(KEY_SHOW_PRIVATE_SPACE, defaults.showPrivateSpace),
             enterAction = prefs.readEnum(KEY_ENTER_ACTION, defaults.enterAction),
             trackUsage = prefs.getBoolean(KEY_TRACK_USAGE, defaults.trackUsage),
             searchSystemSettings = prefs.getBoolean(KEY_SEARCH_SETTINGS, defaults.searchSystemSettings),
@@ -367,6 +370,7 @@ class SettingsRepository(context: Context) {
             putBoolean(KEY_DRAWER_INDEX, settings.showDrawerIndex)
             putBoolean(KEY_SEARCH_HIDDEN, settings.searchHiddenApps)
             putBoolean(KEY_LOCK_HIDDEN, settings.lockHiddenApps)
+            putBoolean(KEY_SHOW_PRIVATE_SPACE, settings.showPrivateSpace)
             putString(KEY_ENTER_ACTION, settings.enterAction.name)
             putBoolean(KEY_TRACK_USAGE, settings.trackUsage)
             putBoolean(KEY_SEARCH_SETTINGS, settings.searchSystemSettings)
@@ -422,6 +426,7 @@ class SettingsRepository(context: Context) {
         put("showDrawerIndex", current.showDrawerIndex)
         put("searchHiddenApps", current.searchHiddenApps)
         put("lockHiddenApps", current.lockHiddenApps)
+        put("showPrivateSpace", current.showPrivateSpace)
         put("enterAction", current.enterAction.name)
         put("trackUsage", current.trackUsage)
         put("searchSystemSettings", current.searchSystemSettings)
@@ -474,6 +479,7 @@ class SettingsRepository(context: Context) {
                 // A backup file can turn the lock on but never off: switching it off takes the
                 // owner's fingerprint or PIN, and importing a file must not be a way around that.
                 lockHiddenApps = settings.lockHiddenApps || json.optBoolean("lockHiddenApps", false),
+                showPrivateSpace = json.optBoolean("showPrivateSpace", settings.showPrivateSpace),
                 enterAction = json.readEnum("enterAction", settings.enterAction),
                 trackUsage = json.optBoolean("trackUsage", settings.trackUsage),
                 searchSystemSettings = json.optBoolean("searchSystemSettings", settings.searchSystemSettings),
@@ -552,6 +558,7 @@ class SettingsRepository(context: Context) {
         const val KEY_DRAWER_INDEX = "drawer_index"
         const val KEY_SEARCH_HIDDEN = "search_hidden"
         const val KEY_LOCK_HIDDEN = "lock_hidden"
+        const val KEY_SHOW_PRIVATE_SPACE = "show_private_space"
         const val KEY_ENTER_ACTION = "enter_action"
         const val KEY_TRACK_USAGE = "track_usage"
         const val KEY_SEARCH_SETTINGS = "search_settings"

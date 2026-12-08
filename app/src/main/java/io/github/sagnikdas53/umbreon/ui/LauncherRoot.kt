@@ -89,6 +89,8 @@ fun LauncherRoot(
     val shortcutResults by viewModel.shortcutResults.collectAsStateWithLifecycle()
     val appShortcutResults by viewModel.appShortcutResults.collectAsStateWithLifecycle()
     val hiddenSearchLocked by viewModel.hiddenSearchLocked.collectAsStateWithLifecycle()
+    val privateSpace by viewModel.privateSpace.collectAsStateWithLifecycle()
+    val privateApps by viewModel.privateApps.collectAsStateWithLifecycle()
     var removingShortcut by remember { mutableStateOf<LiveShortcut?>(null) }
 
     val iconSpec = rememberIconSpec(settings)
@@ -371,6 +373,9 @@ fun LauncherRoot(
                     appShortcutResults = appShortcutResults,
                     hiddenLocked = hiddenSearchLocked,
                     onUnlockHidden = { AppLock.authenticate(context, "Unlock hidden apps") },
+                    privateSpace = privateSpace,
+                    privateApps = privateApps,
+                    onPrivateSpaceLocked = viewModel::setPrivateSpaceLocked,
                     onAppShortcutClick = { shortcut ->
                         LauncherActions.startShortcut(context, shortcut.info, null, view)
                         closeDrawer()

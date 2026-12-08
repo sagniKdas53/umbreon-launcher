@@ -78,6 +78,7 @@ fun SettingsScreen(
     var page by remember { mutableStateOf(SettingsPage.Root) }
     val context = LocalContext.current
     val unlocked by AppLock.unlocked.collectAsStateWithLifecycle()
+    val privateSpace by viewModel.privateSpace.collectAsStateWithLifecycle()
 
     // The list of hidden apps closes again when the lock comes back on.
     LaunchedEffect(page, settings.lockHiddenApps, unlocked) {
@@ -114,6 +115,7 @@ fun SettingsScreen(
                     settings = settings,
                     hiddenCount = hiddenApps.size,
                     hiddenLocked = settings.lockHiddenApps && !unlocked,
+                    privateSpaceExists = privateSpace != null,
                     onManageWidgets = onManageWidgets,
                     onExportSettings = onExportSettings,
                     onRestoreSettings = onRestoreSettings,
@@ -171,6 +173,7 @@ private fun SettingsList(
     settings: UmbreonSettings,
     hiddenCount: Int,
     hiddenLocked: Boolean,
+    privateSpaceExists: Boolean,
     onManageWidgets: () -> Unit,
     onExportSettings: () -> Unit,
     onRestoreSettings: () -> Unit,
@@ -442,6 +445,16 @@ private fun SettingsList(
                 },
                 onClick = onOpenHidden,
             )
+        }
+        if (privateSpaceExists) {
+            item {
+                SwitchRow(
+                    title = "Show Private Space in the drawer",
+                    subtitle = "Off, it only appears when you search for \"private\"",
+                    checked = settings.showPrivateSpace,
+                    onCheckedChange = { value -> viewModel.update { it.copy(showPrivateSpace = value) } },
+                )
+            }
         }
         item {
             val context = LocalContext.current
