@@ -11,6 +11,7 @@ import io.github.sagnikdas53.umbreon.data.AppSearch
 import io.github.sagnikdas53.umbreon.data.LiveShortcut
 import io.github.sagnikdas53.umbreon.data.PinnedShortcut
 import io.github.sagnikdas53.umbreon.data.PinnedShortcuts
+import io.github.sagnikdas53.umbreon.data.PrivateSpace
 import io.github.sagnikdas53.umbreon.data.DockItem
 import io.github.sagnikdas53.umbreon.data.Folder
 import io.github.sagnikdas53.umbreon.data.SeenStore
@@ -67,11 +68,25 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val _query = MutableStateFlow("")
     val query: StateFlow<String> = _query.asStateFlow()
 
-    /** Everything the drawer may show: installed apps minus the ones the user hid. */
+    /**
+     * Everything the drawer's main grid may show: installed apps minus the ones the user hid and
+     * the ones in Private Space, which get a container of their own.
+     */
     val drawerApps: StateFlow<List<AppEntry>> =
         combine(allApps, settings) { apps, settings ->
-            if (settings.hidden.isEmpty()) apps else apps.filterNot { settings.isHidden(it.key) }
+            apps.filterNot { it.isPrivate || settings.isHidden(it.key) }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Android 15's Private Space, or null where there is none (or it cannot be seen). */
+    val privateSpace: StateFlow<PrivateSpace?> = umbreon.apps.privateSpace
+
+    /** Apps in Private Space; always empty while it is locked, since nothing is listed then. */
+    val privateApps: StateFlow<List<AppEntry>> =
+        combine(allApps, settings) { apps, settings ->
+            apps.filter { it.isPrivate && !settings.isHidden(it.key) }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun setPrivateSpaceLocked(locked: Boolean) = umbreon.apps.setPrivateSpaceLocked(locked)
 
     /** Whether search may show hidden apps right now: asked for, and unlocked if locked. */
     private val searchShowsHidden: Flow<Boolean> =
@@ -85,11 +100,19 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             settings.searchHiddenApps && settings.lockHiddenApps && settings.hidden.isNotEmpty() && !unlocked
         }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
+    /**
+     * What a typed search looks through: every app, less hidden ones unless they may show. Private
+     * Space apps are included while it is unlocked and absent from [allApps] while it is locked.
+     */
+    private val searchPool: Flow<List<AppEntry>> =
+        combine(allApps, settings, searchShowsHidden) { all, settings, withHidden ->
+            if (withHidden || settings.hidden.isEmpty()) all else all.filterNot { settings.isHidden(it.key) }
+        }
+
     val searchResults: StateFlow<List<AppEntry>> =
-        combine(allApps, drawerApps, searchShowsHidden, _query) { all, drawer, withHidden, query ->
+        combine(searchPool, drawerApps, _query) { pool, drawer, query ->
             // Hidden apps stay out of the drawer, and out of search unless the person asked.
-            val pool = if (query.isNotBlank() && withHidden) all else drawer
-            AppSearch.rankPrepared(pool, query) { it.searchKey }
+            if (query.isBlank()) drawer else AppSearch.rankPrepared(pool, query) { it.searchKey }
         }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /**
@@ -128,6 +151,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), BadgeDisplay())
 
     fun recordLaunch(entry: AppEntry) {
+        // Nothing about Private Space apps is written down, not even a launch count.
+        if (entry.isPrivate) return
         if (settings.value.trackUsage) umbreon.usage.recordLaunch(entry.key)
         if (entry.key.serialize() in newApps.value) umbreon.seen.markOpened(entry.key)
     }
@@ -197,14 +222,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             typing && on
         }.distinctUntilChanged().flatMapLatest { active ->
             if (!active) flowOf(emptyList())
-            else combine(
-                umbreon.apps.shortcutGeneration,
-                allApps,
-                drawerApps,
-                searchShowsHidden,
-            ) { _, all, drawer, withHidden ->
+            else combine(umbreon.apps.shortcutGeneration, searchPool) { _, pool ->
                 // Same pool as app results, so a hidden app's actions stay hidden with it.
-                AppShortcutSearch.load(umbreon, if (withHidden) all else drawer)
+                AppShortcutSearch.load(umbreon, pool)
             }.flowOn(Dispatchers.IO)
         }
 

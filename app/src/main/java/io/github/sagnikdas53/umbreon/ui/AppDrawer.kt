@@ -1,5 +1,8 @@
 package io.github.sagnikdas53.umbreon.ui
 
+import androidx.compose.material3.TextButton
+import io.github.sagnikdas53.umbreon.data.AppSearch
+import io.github.sagnikdas53.umbreon.data.PrivateSpace
 import android.content.pm.ShortcutInfo
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -122,6 +125,9 @@ fun AppDrawer(
     onAppShortcutClick: (AppShortcut) -> Unit = {},
     hiddenLocked: Boolean = false,
     onUnlockHidden: () -> Unit = {},
+    privateSpace: PrivateSpace? = null,
+    privateApps: List<AppEntry> = emptyList(),
+    onPrivateSpaceLocked: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     val gridState = rememberLazyGridState()
@@ -224,8 +230,14 @@ fun AppDrawer(
         )
 
         val offerUnlock = searching && hiddenLocked
+        // Private Space sits at the end of the drawer, or, if the person tucked it away, turns up
+        // only when they search for it. Its apps are in search results while it is unlocked.
+        val showPrivate = privateSpace != null && (
+            if (searching) isPrivateSpaceQuery(query)
+            else settings.showPrivateSpace
+        )
         if (apps.isEmpty() && extras.isEmpty && !showFrequent && !showShortcuts && shortcutResults.isEmpty() &&
-            actionResults.isEmpty() && !offerUnlock
+            actionResults.isEmpty() && !offerUnlock && !showPrivate
         ) {
             Box(
                 modifier = Modifier.fillMaxWidth().weight(1f),
@@ -382,6 +394,41 @@ fun AppDrawer(
                         )
                     }
                 }
+                if (showPrivate && privateSpace != null) {
+                    fullSpan("private-space") {
+                        PrivateSpaceHeader(
+                            locked = privateSpace.locked,
+                            onLock = { onPrivateSpaceLocked(true) },
+                            onUnlock = { onPrivateSpaceLocked(false) },
+                            onInstall = { LauncherActions.installInPrivateSpace(context, privateSpace.user) },
+                        )
+                    }
+                    // Also while a search for "private" is what revealed the container, so a tucked
+                    // away space can still be browsed once unlocked.
+                    if (!privateSpace.locked) {
+                        items(items = privateApps, key = { "private:" + it.key.serialize() }) { entry ->
+                            if (isList) {
+                                AppListRow(
+                                    entry = entry,
+                                    spec = iconSpec,
+                                    iconSizeDp = (settings.iconSizeDp * 0.8f).toInt().coerceAtLeast(32),
+                                    onClick = { bounds -> onAppClick(entry, bounds) },
+                                    onLongClick = { bounds -> onAppLongClick(entry, bounds) },
+                                )
+                            } else {
+                                AppTile(
+                                    entry = entry,
+                                    spec = iconSpec,
+                                    iconSizeDp = settings.iconSizeDp,
+                                    showLabel = settings.showDrawerLabels,
+                                    onClick = { bounds -> onAppClick(entry, bounds) },
+                                    onLongClick = { bounds -> onAppLongClick(entry, bounds) },
+                                    labelColor = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+                    }
+                }
                 if (offerUnlock) {
                     // Last, so it never pushes a result down; it does not say whether anything hidden matched.
                     fullSpan("unlock-hidden") {
@@ -471,6 +518,48 @@ private fun ShortcutIconRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+        }
+    }
+}
+
+private val PRIVATE_SPACE_KEY = AppSearch.Prepared("Private space")
+
+/** "pri", "private sp", "space": at least three letters from the start of a word. */
+internal fun isPrivateSpaceQuery(query: String): Boolean {
+    val normalized = AppSearch.normalize(query)
+    return normalized.length >= 3 && AppSearch.score(PRIVATE_SPACE_KEY, normalized) > 7_000
+}
+
+/** The Private Space container's title bar, with its lock and, while open, an install button. */
+@Composable
+private fun PrivateSpaceHeader(
+    locked: Boolean,
+    onLock: () -> Unit,
+    onUnlock: () -> Unit,
+    onInstall: () -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 12.dp)
+            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(20.dp))
+            .clickable(enabled = locked, onClick = onUnlock)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        Icon(Icons.Default.Lock, contentDescription = null)
+        Column(Modifier.weight(1f)) {
+            Text("Private space", style = MaterialTheme.typography.titleMedium)
+            Text(
+                if (locked) "Locked. Tap to unlock" else "Unlocked",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (!locked) {
+            TextButton(onClick = onInstall) { Text("Install") }
+            TextButton(onClick = onLock) { Text("Lock") }
         }
     }
 }

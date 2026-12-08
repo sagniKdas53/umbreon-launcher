@@ -49,6 +49,11 @@ class AppRepository(
     private val _shortcutGeneration = MutableStateFlow(0)
     val shortcutGeneration: StateFlow<Int> = _shortcutGeneration.asStateFlow()
 
+    private val _privateSpace = MutableStateFlow<PrivateSpace?>(null)
+
+    /** Android 15's Private Space, if the person set one up and Umbreon may see it; else null. */
+    val privateSpace: StateFlow<PrivateSpace?> = _privateSpace.asStateFlow()
+
     private val _loading = MutableStateFlow(true)
     val loading: StateFlow<Boolean> = _loading.asStateFlow()
 
@@ -110,6 +115,13 @@ class AppRepository(
             addAction(Intent.ACTION_MANAGED_PROFILE_REMOVED)
             addAction(Intent.ACTION_MANAGED_PROFILE_AVAILABLE)
             addAction(Intent.ACTION_MANAGED_PROFILE_UNAVAILABLE)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                // Private Space is a profile but not a managed one, so it has broadcasts of its own.
+                addAction(Intent.ACTION_PROFILE_ADDED)
+                addAction(Intent.ACTION_PROFILE_REMOVED)
+                addAction(Intent.ACTION_PROFILE_AVAILABLE)
+                addAction(Intent.ACTION_PROFILE_UNAVAILABLE)
+            }
             addAction(Intent.ACTION_LOCALE_CHANGED)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -151,8 +163,16 @@ class AppRepository(
             .ifEmpty { listOf(self) }
 
         val entries = ArrayList<AppEntry>(256)
+        var privateSpace: PrivateSpace? = null
         for (user in profiles) {
             val serial = serialFor(user)
+            val isPrivate = user != self && isPrivateProfile(launcher, user)
+            if (isPrivate) {
+                val locked = runCatching { userManager?.isQuietModeEnabled(user) }.getOrNull() ?: true
+                privateSpace = PrivateSpace(user, locked)
+                // A locked Private Space must not be visible or searchable at all.
+                if (locked) continue
+            }
             // A locked or unavailable profile throws instead of returning an empty list.
             val activities = runCatching { launcher.getActivityList(null, user) }.getOrNull().orEmpty()
             for (activity in activities) {
@@ -163,9 +183,10 @@ class AppRepository(
                     label = activity.label?.toString().orEmpty()
                         .ifBlank { component.packageName },
                     user = user,
-                    isWork = user != self,
+                    isWork = user != self && !isPrivate,
                     info = activity,
                     version = versionFor(component.packageName, serial),
+                    isPrivate = isPrivate,
                 )
             }
         }
@@ -177,7 +198,24 @@ class AppRepository(
                 .thenBy { it.key.packageName }
                 .thenBy { it.key.userSerial }
         )
+        _privateSpace.value = privateSpace
         return entries
+    }
+
+    private fun isPrivateProfile(launcher: LauncherApps, user: UserHandle): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return false
+        val info = runCatching { launcher.getLauncherUserInfo(user) }.getOrNull() ?: return false
+        return info.userType == UserManager.USER_TYPE_PROFILE_PRIVATE
+    }
+
+    /**
+     * Locks or unlocks Private Space. Unlocking makes the system ask for the space's own lock
+     * first; Umbreon never sees it. The profile broadcasts then reload the list.
+     */
+    fun setPrivateSpaceLocked(locked: Boolean) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return
+        val space = _privateSpace.value ?: return
+        runCatching { userManager?.requestQuietModeEnabled(locked, space.user) }
     }
 
     private fun serialFor(user: UserHandle): Long =
@@ -198,3 +236,6 @@ class AppRepository(
     fun userForSerial(serial: Long): UserHandle =
         runCatching { userManager?.getUserForSerialNumber(serial) }.getOrNull() ?: Process.myUserHandle()
 }
+
+/** Android 15's Private Space: its profile and whether it is locked right now. */
+data class PrivateSpace(val user: UserHandle, val locked: Boolean)

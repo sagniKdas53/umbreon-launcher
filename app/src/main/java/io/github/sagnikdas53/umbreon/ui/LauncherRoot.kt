@@ -89,6 +89,8 @@ fun LauncherRoot(
     val shortcutResults by viewModel.shortcutResults.collectAsStateWithLifecycle()
     val appShortcutResults by viewModel.appShortcutResults.collectAsStateWithLifecycle()
     val hiddenSearchLocked by viewModel.hiddenSearchLocked.collectAsStateWithLifecycle()
+    val privateSpace by viewModel.privateSpace.collectAsStateWithLifecycle()
+    val privateApps by viewModel.privateApps.collectAsStateWithLifecycle()
     var removingShortcut by remember { mutableStateOf<LiveShortcut?>(null) }
 
     val iconSpec = rememberIconSpec(settings)
@@ -117,6 +119,16 @@ fun LauncherRoot(
         if (hiddenProtected) {
             if (appMenu?.first?.let { settings.isHidden(it.key) } == true) appMenu = null
             if (customizing?.let { settings.isHidden(it.key) } == true) customizing = null
+        }
+    }
+
+    // A menu or dialog for a Private Space app holds its own copy of the entry, so it would
+    // outlive the app leaving the list. Close it the moment the space locks or goes away.
+    val privateOpen = privateSpace?.locked == false
+    LaunchedEffect(privateOpen) {
+        if (!privateOpen) {
+            if (appMenu?.first?.isPrivate == true) appMenu = null
+            if (customizing?.isPrivate == true) customizing = null
         }
     }
 
@@ -371,6 +383,9 @@ fun LauncherRoot(
                     appShortcutResults = appShortcutResults,
                     hiddenLocked = hiddenSearchLocked,
                     onUnlockHidden = { AppLock.authenticate(context, "Unlock hidden apps") },
+                    privateSpace = privateSpace,
+                    privateApps = privateApps,
+                    onPrivateSpaceLocked = viewModel::setPrivateSpaceLocked,
                     onAppShortcutClick = { shortcut ->
                         LauncherActions.startShortcut(context, shortcut.info, null, view)
                         closeDrawer()

@@ -34,6 +34,10 @@ to send anywhere and nothing for it to fetch.
   fingerprint, face or screen-lock PIN, through Android's own prompt. They lock again as soon as
   you leave the home screen. While the lock is on, hidden apps also stay off the dock.
 - **Work profile** — apps from a work profile appear with their badge and launch correctly.
+- **Private Space** (Android 15+) — its own container at the end of the drawer, with lock, unlock
+  and install buttons, or tucked away so it only appears when you search for "private". While
+  it is locked its apps are not listed or searchable at all, and launches from it are never
+  counted.
 - **Icons** — adaptive icons re-masked to the shape you choose (system, circle, rounded, square),
   Android 13 themed (monochrome) icons, and legacy icons normalised onto a plate of their own
   dominant colour so the grid stays even.
@@ -53,7 +57,7 @@ notifications and recents gestures), and both do nothing unless you turn them on
 | | |
 |---|---|
 | Network access | The manifest strips `INTERNET`, `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE` and `AD_ID` with `tools:node="remove"`, and `./gradlew verifyNoNetworkPermission` fails the build if any dependency ever adds one back. |
-| Permissions | `BIND_APPWIDGET`, which Android requires of any app that hosts widgets, `READ_CONTACTS`, which is requested only when you turn on contact search, and `USE_BIOMETRIC`, which lets the optional hidden-apps lock show Android's own fingerprint/PIN prompt (Umbreon only learns whether it succeeded). The build fails if any other permission appears. The notification listener and accessibility service are each enabled by you in system settings, and the accessibility service only performs global actions (lock, notifications, quick settings, recents); it reads no screen content. |
+| Permissions | `BIND_APPWIDGET`, which Android requires of any app that hosts widgets, `READ_CONTACTS`, which is requested only when you turn on contact search, `USE_BIOMETRIC`, which lets the optional hidden-apps lock show Android's own fingerprint/PIN prompt (Umbreon only learns whether it succeeded), and `ACCESS_HIDDEN_PROFILES`, which Android 15 requires before the default home app may show Private Space. The build fails if any other permission appears. The notification listener and accessibility service are each enabled by you in system settings, and the accessibility service only performs global actions (lock, notifications, quick settings, recents); it reads no screen content. |
 | Cloud backup | `allowBackup` is off and the extraction rules exclude everything. Backups are only the file you write yourself. |
 | Trackers | No analytics, crash reporting, or advertising SDKs. The dependency list is AndroidX plus Kotlin coroutines. |
 | Dependency metadata | `dependenciesInfo` is disabled, so the APK carries no Google-signed dependency blob. |
