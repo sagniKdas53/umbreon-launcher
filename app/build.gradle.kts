@@ -150,6 +150,7 @@ dependencies {
 val allowedPermissions = setOf(
     "android.permission.BIND_APPWIDGET", // hosting widgets
     "android.permission.READ_CONTACTS", // optional contact search
+    "android.permission.CALL_PHONE", // optional one-tap call from a contact in search, asked on first use
     "android.permission.USE_BIOMETRIC", // optional lock on hidden apps (system prompt only)
     "android.permission.ACCESS_HIDDEN_PROFILES", // Android 15 Private Space, shown only while unlocked
 )
