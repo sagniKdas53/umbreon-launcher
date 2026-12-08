@@ -213,6 +213,7 @@ class AppRepository(
      * first; Umbreon never sees it. The profile broadcasts then reload the list.
      */
     fun setPrivateSpaceLocked(locked: Boolean) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return
         val space = _privateSpace.value ?: return
         runCatching { userManager?.requestQuietModeEnabled(locked, space.user) }
     }
