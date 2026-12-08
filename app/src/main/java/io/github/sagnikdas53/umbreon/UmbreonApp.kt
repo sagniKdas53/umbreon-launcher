@@ -45,10 +45,12 @@ class UmbreonApp : Application() {
                 BadgeListener.reconcile(this@UmbreonApp, wanted)
             }
         }
-        // Turning "most used apps" off, by the switch or an import, erases the launch counts
-        // so nothing lingers that the person believes is gone.
+        // Whenever "most used apps" is off, by the switch, an import or already at start-up,
+        // the launch counts are erased, so nothing lingers that the person believes is gone.
+        // Checking at start-up also catches counts left by an older build or by a process
+        // killed before an earlier clear finished. This runs off the main thread.
         scope.launch {
-            settings.state.map { it.trackUsage }.distinctUntilChanged().drop(1).collect { on ->
+            settings.state.map { it.trackUsage }.distinctUntilChanged().collect { on ->
                 if (!on) usage.clear()
             }
         }
