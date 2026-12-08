@@ -1,6 +1,7 @@
 package io.github.sagnikdas53.umbreon.ui
 
 import io.github.sagnikdas53.umbreon.UmbreonApp
+import io.github.sagnikdas53.umbreon.system.AppLock
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -87,6 +88,7 @@ fun LauncherRoot(
     val shortcuts by viewModel.shortcuts.collectAsStateWithLifecycle()
     val shortcutResults by viewModel.shortcutResults.collectAsStateWithLifecycle()
     val appShortcutResults by viewModel.appShortcutResults.collectAsStateWithLifecycle()
+    val hiddenSearchLocked by viewModel.hiddenSearchLocked.collectAsStateWithLifecycle()
     var removingShortcut by remember { mutableStateOf<LiveShortcut?>(null) }
 
     val iconSpec = rememberIconSpec(settings)
@@ -348,6 +350,8 @@ fun LauncherRoot(
                     },
                     onShortcutLongClick = { shortcut -> if (!settings.lockLayout) removingShortcut = shortcut },
                     appShortcutResults = appShortcutResults,
+                    hiddenLocked = hiddenSearchLocked,
+                    onUnlockHidden = { AppLock.authenticate(context, "Unlock hidden apps") },
                     onAppShortcutClick = { shortcut ->
                         LauncherActions.startShortcut(context, shortcut.info, null, view)
                         closeDrawer()

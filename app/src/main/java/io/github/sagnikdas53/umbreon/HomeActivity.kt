@@ -70,6 +70,8 @@ class HomeActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         widgets.onStop()
+        // Hidden apps lock again whenever the launcher leaves the screen.
+        io.github.sagnikdas53.umbreon.system.AppLock.relock()
     }
 
     override fun onNewIntent(intent: Intent) {

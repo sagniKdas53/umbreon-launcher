@@ -13,6 +13,7 @@ import io.github.sagnikdas53.umbreon.data.PinnedShortcuts
 import io.github.sagnikdas53.umbreon.data.DockItem
 import io.github.sagnikdas53.umbreon.data.Folder
 import io.github.sagnikdas53.umbreon.data.SeenStore
+import io.github.sagnikdas53.umbreon.system.AppLock
 import io.github.sagnikdas53.umbreon.system.Badges
 import io.github.sagnikdas53.umbreon.data.Calculator
 import io.github.sagnikdas53.umbreon.data.ContactsSearch
@@ -71,10 +72,22 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             if (settings.hidden.isEmpty()) apps else apps.filterNot { settings.isHidden(it.key) }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** Whether search may show hidden apps right now: asked for, and unlocked if locked. */
+    private val searchShowsHidden: Flow<Boolean> =
+        combine(settings, AppLock.unlocked) { settings, unlocked ->
+            settings.searchHiddenApps && (!settings.lockHiddenApps || unlocked)
+        }.distinctUntilChanged()
+
+    /** Hidden apps would match search but are locked away; the drawer offers to unlock. */
+    val hiddenSearchLocked: StateFlow<Boolean> =
+        combine(settings, AppLock.unlocked) { settings, unlocked ->
+            settings.searchHiddenApps && settings.lockHiddenApps && settings.hidden.isNotEmpty() && !unlocked
+        }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
     val searchResults: StateFlow<List<AppEntry>> =
-        combine(allApps, drawerApps, settings, _query) { all, drawer, settings, query ->
+        combine(allApps, drawerApps, searchShowsHidden, _query) { all, drawer, withHidden, query ->
             // Hidden apps stay out of the drawer, and out of search unless the person asked.
-            val pool = if (query.isNotBlank() && settings.searchHiddenApps) all else drawer
+            val pool = if (query.isNotBlank() && withHidden) all else drawer
             AppSearch.rankPrepared(pool, query) { it.searchKey }
         }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -167,7 +180,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 umbreon.apps.shortcutGeneration,
                 allApps,
                 drawerApps,
-                settings.map { it.searchHiddenApps }.distinctUntilChanged(),
+                searchShowsHidden,
             ) { _, all, drawer, withHidden ->
                 // Same pool as app results, so a hidden app's actions stay hidden with it.
                 AppShortcutSearch.load(umbreon, if (withHidden) all else drawer)

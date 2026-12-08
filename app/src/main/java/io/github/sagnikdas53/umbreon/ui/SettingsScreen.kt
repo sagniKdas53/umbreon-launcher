@@ -1,5 +1,7 @@
 package io.github.sagnikdas53.umbreon.ui
 
+import androidx.compose.runtime.LaunchedEffect
+import io.github.sagnikdas53.umbreon.system.AppLock
 import android.Manifest
 import io.github.sagnikdas53.umbreon.data.FolderShape
 import io.github.sagnikdas53.umbreon.data.BadgeStyle
@@ -74,6 +76,13 @@ fun SettingsScreen(
     onClose: () -> Unit,
 ) {
     var page by remember { mutableStateOf(SettingsPage.Root) }
+    val context = LocalContext.current
+    val unlocked by AppLock.unlocked.collectAsStateWithLifecycle()
+
+    // The list of hidden apps closes again when the lock comes back on.
+    LaunchedEffect(page, settings.lockHiddenApps, unlocked) {
+        if (page == SettingsPage.HiddenApps && settings.lockHiddenApps && !unlocked) page = SettingsPage.Root
+    }
 
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -104,11 +113,15 @@ fun SettingsScreen(
                     viewModel = viewModel,
                     settings = settings,
                     hiddenCount = hiddenApps.size,
+                    hiddenLocked = settings.lockHiddenApps && !unlocked,
                     onManageWidgets = onManageWidgets,
                     onExportSettings = onExportSettings,
                     onRestoreSettings = onRestoreSettings,
                     onChooseBackupFolder = onChooseBackupFolder,
-                    onOpenHidden = { page = SettingsPage.HiddenApps },
+                    onOpenHidden = {
+                        if (!settings.lockHiddenApps || unlocked) page = SettingsPage.HiddenApps
+                        else AppLock.authenticate(context, "Show hidden apps") { ok -> if (ok) page = SettingsPage.HiddenApps }
+                    },
                     onOpenGestures = { page = SettingsPage.Gestures },
                     onOpenAbout = { page = SettingsPage.About },
                 )
@@ -157,6 +170,7 @@ private fun SettingsList(
     viewModel: LauncherViewModel,
     settings: UmbreonSettings,
     hiddenCount: Int,
+    hiddenLocked: Boolean,
     onManageWidgets: () -> Unit,
     onExportSettings: () -> Unit,
     onRestoreSettings: () -> Unit,
@@ -421,8 +435,34 @@ private fun SettingsList(
         item {
             NavigationRow(
                 title = "Hidden apps",
-                subtitle = if (hiddenCount == 0) "None" else "$hiddenCount hidden",
+                subtitle = when {
+                    hiddenLocked -> "Locked"
+                    hiddenCount == 0 -> "None"
+                    else -> "$hiddenCount hidden"
+                },
                 onClick = onOpenHidden,
+            )
+        }
+        item {
+            val context = LocalContext.current
+            SwitchRow(
+                title = "Lock hidden apps",
+                subtitle = "Ask for your fingerprint or screen-lock PIN before showing them",
+                checked = settings.lockHiddenApps,
+                onCheckedChange = { value ->
+                    when {
+                        value && !AppLock.isAvailable(context) ->
+                            Toast.makeText(context, "Set a screen lock in system settings first", Toast.LENGTH_LONG).show()
+                        // Turning it on confirms the owner can unlock; turning it off needs them too.
+                        else -> AppLock.authenticate(context, if (value) "Lock hidden apps" else "Stop locking hidden apps") { ok ->
+                            if (ok) {
+                                viewModel.update { it.copy(lockHiddenApps = value) }
+                                // Locked from this moment, not from the next time home is left.
+                                if (value) AppLock.relock()
+                            }
+                        }
+                    }
+                },
             )
         }
 
