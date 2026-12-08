@@ -14,10 +14,13 @@ to send anywhere and nothing for it to fetch.
   an optional letter index and a "frequently used" row (opt-in, counted on the device only). The
   search box ranks by exact match, prefix, word start, initials (`gm` finds Google Maps), substring
   and finally a loose subsequence, so `clndr` still finds Calendar. It can also search hidden apps,
-  pinned shortcuts, system settings pages, a built-in calculator and, if you grant the permission,
-  your contacts. There is no web search: nothing you type leaves the phone.
-- **Gestures** — swipe up, swipe down, double tap and the home button can each open the drawer,
-  search, notifications, quick settings, recent apps, lock the screen or launch an app.
+  pinned shortcuts, actions inside apps (the shortcuts apps publish, such as "New tab" or
+  "Compose"), system settings pages, a built-in calculator, phone numbers (opened in the dialer,
+  never called directly) and, if you grant the permission, your contacts. There is no web search:
+  nothing you type leaves the phone.
+- **Gestures** — swipes in all four directions, two-finger swipes, pinches, double tap and the
+  home button can each open the drawer, search, notifications, quick settings, recent apps, lock
+  the screen or launch an app.
 - **Dock folders** — group apps into folders on the dock, with a choice of folder shape.
 - **Notification badges** — dots or counts on icons, with notification previews in the long-press
   menu (opt-in; read in memory only, never stored).

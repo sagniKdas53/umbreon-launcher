@@ -147,6 +147,13 @@ object LauncherActions {
         safeStart(context, intent, "No contacts app found")
     }
 
+    /** Opens the dialer with [number] filled in. Nothing is called until the person presses call. */
+    fun dial(context: Context, number: String) {
+        val intent = Intent(Intent.ACTION_DIAL, android.net.Uri.fromParts("tel", number, null))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        safeStart(context, intent, "No phone app found")
+    }
+
     fun openHomeSettings(context: Context) {
         val intent = Intent(Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         safeStart(context, intent, "Open Settings to choose a default launcher")

@@ -18,6 +18,9 @@ import io.github.sagnikdas53.umbreon.data.Calculator
 import io.github.sagnikdas53.umbreon.data.ContactsSearch
 import io.github.sagnikdas53.umbreon.data.SearchExtras
 import io.github.sagnikdas53.umbreon.data.SystemSettingsSearch
+import io.github.sagnikdas53.umbreon.data.AppShortcut
+import io.github.sagnikdas53.umbreon.data.AppShortcutSearch
+import io.github.sagnikdas53.umbreon.data.PhoneNumbers
 import io.github.sagnikdas53.umbreon.data.UsageStore
 import io.github.sagnikdas53.umbreon.data.SettingsRepository
 import io.github.sagnikdas53.umbreon.data.UmbreonSettings
@@ -26,7 +29,10 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -85,6 +91,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 val normalized = AppSearch.normalize(query)
                 SearchExtras(
                     calculation = if (settings.searchCalculator) Calculator.evaluate(query) else null,
+                    dial = if (settings.searchDial) PhoneNumbers.parse(query) else null,
                     settings = if (settings.searchSystemSettings) SystemSettingsSearch.search(normalized) else emptyList(),
                     contacts = if (settings.searchContacts) ContactsSearch.search(application, query) else emptyList(),
                     query = query,
@@ -145,6 +152,33 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         combine(shortcuts, _query) { list, query ->
             if (query.isBlank()) emptyList() else AppSearch.rankPrepared(list, query) { it.searchKey }.take(4)
         }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /**
+     * Shortcuts of every app search may show, loaded only once a query is typed and dropped again
+     * when the drawer goes away. Reloaded when an app changes its shortcuts or the list changes.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val appShortcuts: Flow<List<AppShortcut>> =
+        combine(_query.map { it.isNotBlank() }.distinctUntilChanged(), settings.map { it.searchAppShortcuts }.distinctUntilChanged()) { typing, on ->
+            typing && on
+        }.distinctUntilChanged().flatMapLatest { active ->
+            if (!active) flowOf(emptyList())
+            else combine(
+                umbreon.apps.shortcutGeneration,
+                allApps,
+                drawerApps,
+                settings.map { it.searchHiddenApps }.distinctUntilChanged(),
+            ) { _, all, drawer, withHidden ->
+                // Same pool as app results, so a hidden app's actions stay hidden with it.
+                AppShortcutSearch.load(umbreon, if (withHidden) all else drawer)
+            }.flowOn(Dispatchers.IO)
+        }
+
+    /** Actions inside apps matching the current query. */
+    val appShortcutResults: StateFlow<List<AppShortcut>> =
+        combine(appShortcuts, _query) { list, query -> AppShortcutSearch.search(list, query) }
+            .flowOn(Dispatchers.Default)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun removeShortcut(shortcut: LiveShortcut) {
         val id = shortcut.pin.serialize()

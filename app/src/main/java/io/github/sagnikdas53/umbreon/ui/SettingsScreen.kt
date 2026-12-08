@@ -532,6 +532,22 @@ private fun SettingsList(
         }
         item {
             SwitchRow(
+                title = "Actions inside apps",
+                subtitle = "Find shortcuts like New tab or Compose, from the apps on this phone",
+                checked = settings.searchAppShortcuts,
+                onCheckedChange = { value -> viewModel.update { it.copy(searchAppShortcuts = value) } },
+            )
+        }
+        item {
+            SwitchRow(
+                title = "Phone numbers",
+                subtitle = "Type a number to open it in the dialer",
+                checked = settings.searchDial,
+                onCheckedChange = { value -> viewModel.update { it.copy(searchDial = value) } },
+            )
+        }
+        item {
+            SwitchRow(
                 title = "System settings",
                 subtitle = "Find pages like Wi-Fi or Battery",
                 checked = settings.searchSystemSettings,

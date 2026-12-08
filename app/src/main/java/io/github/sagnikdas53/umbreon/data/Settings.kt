@@ -63,6 +63,10 @@ data class UmbreonSettings(
     val trackUsage: Boolean = false,
     val searchSystemSettings: Boolean = true,
     val searchCalculator: Boolean = true,
+    /** Actions inside apps ("New tab", "Compose"), from the shortcuts apps publish on the device. */
+    val searchAppShortcuts: Boolean = true,
+    /** Offer to open the dialer when the query is a phone number. */
+    val searchDial: Boolean = true,
     /** Needs READ_CONTACTS. Matches are shown on screen only; nothing is stored or sent. */
     val searchContacts: Boolean = false,
     val gestures: Map<GestureType, GestureBinding> = GestureBinding.DEFAULTS,
@@ -312,6 +316,8 @@ class SettingsRepository(context: Context) {
             trackUsage = prefs.getBoolean(KEY_TRACK_USAGE, defaults.trackUsage),
             searchSystemSettings = prefs.getBoolean(KEY_SEARCH_SETTINGS, defaults.searchSystemSettings),
             searchCalculator = prefs.getBoolean(KEY_SEARCH_CALCULATOR, defaults.searchCalculator),
+            searchAppShortcuts = prefs.getBoolean(KEY_SEARCH_APP_SHORTCUTS, defaults.searchAppShortcuts),
+            searchDial = prefs.getBoolean(KEY_SEARCH_DIAL, defaults.searchDial),
             searchContacts = prefs.getBoolean(KEY_SEARCH_CONTACTS, defaults.searchContacts),
             gestures = GestureBinding.decode(prefs.getString(KEY_GESTURES, null)),
             iconPack = prefs.getString(KEY_ICON_PACK, null)?.takeIf { it.isNotBlank() },
@@ -361,6 +367,8 @@ class SettingsRepository(context: Context) {
             putBoolean(KEY_TRACK_USAGE, settings.trackUsage)
             putBoolean(KEY_SEARCH_SETTINGS, settings.searchSystemSettings)
             putBoolean(KEY_SEARCH_CALCULATOR, settings.searchCalculator)
+            putBoolean(KEY_SEARCH_APP_SHORTCUTS, settings.searchAppShortcuts)
+            putBoolean(KEY_SEARCH_DIAL, settings.searchDial)
             putBoolean(KEY_SEARCH_CONTACTS, settings.searchContacts)
             putString(KEY_GESTURES, GestureBinding.encode(settings.gestures))
             putString(KEY_ICON_PACK, settings.iconPack)
@@ -413,6 +421,8 @@ class SettingsRepository(context: Context) {
         put("trackUsage", current.trackUsage)
         put("searchSystemSettings", current.searchSystemSettings)
         put("searchCalculator", current.searchCalculator)
+        put("searchAppShortcuts", current.searchAppShortcuts)
+        put("searchDial", current.searchDial)
         put("searchContacts", current.searchContacts)
         put("gestures", GestureBinding.encode(current.gestures))
         put("iconPack", current.iconPack ?: "")
@@ -460,6 +470,8 @@ class SettingsRepository(context: Context) {
                 trackUsage = json.optBoolean("trackUsage", settings.trackUsage),
                 searchSystemSettings = json.optBoolean("searchSystemSettings", settings.searchSystemSettings),
                 searchCalculator = json.optBoolean("searchCalculator", settings.searchCalculator),
+                searchAppShortcuts = json.optBoolean("searchAppShortcuts", settings.searchAppShortcuts),
+                searchDial = json.optBoolean("searchDial", settings.searchDial),
                 // A restored file can switch contact search on, but the permission is checked again
                 // before every query, so it does nothing until the person grants it here.
                 searchContacts = json.optBoolean("searchContacts", settings.searchContacts),
@@ -532,6 +544,8 @@ class SettingsRepository(context: Context) {
         const val KEY_TRACK_USAGE = "track_usage"
         const val KEY_SEARCH_SETTINGS = "search_settings"
         const val KEY_SEARCH_CALCULATOR = "search_calculator"
+        const val KEY_SEARCH_APP_SHORTCUTS = "search_app_shortcuts"
+        const val KEY_SEARCH_DIAL = "search_dial"
         const val KEY_SEARCH_CONTACTS = "search_contacts"
         const val KEY_GESTURES = "gestures"
         const val KEY_ICON_PACK = "icon_pack"

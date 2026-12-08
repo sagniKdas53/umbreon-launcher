@@ -86,6 +86,7 @@ fun LauncherRoot(
     val badges by viewModel.badges.collectAsStateWithLifecycle()
     val shortcuts by viewModel.shortcuts.collectAsStateWithLifecycle()
     val shortcutResults by viewModel.shortcutResults.collectAsStateWithLifecycle()
+    val appShortcutResults by viewModel.appShortcutResults.collectAsStateWithLifecycle()
     var removingShortcut by remember { mutableStateOf<LiveShortcut?>(null) }
 
     val iconSpec = rememberIconSpec(settings)
@@ -346,6 +347,12 @@ fun LauncherRoot(
                         viewModel.clearQuery()
                     },
                     onShortcutLongClick = { shortcut -> if (!settings.lockLayout) removingShortcut = shortcut },
+                    appShortcutResults = appShortcutResults,
+                    onAppShortcutClick = { shortcut ->
+                        LauncherActions.startShortcut(context, shortcut.info, null, view)
+                        closeDrawer()
+                        viewModel.clearQuery()
+                    },
                     onExtraOpened = {
                         closeDrawer()
                         viewModel.clearQuery()
