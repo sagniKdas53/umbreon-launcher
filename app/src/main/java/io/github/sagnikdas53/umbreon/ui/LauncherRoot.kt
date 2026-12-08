@@ -220,8 +220,16 @@ fun LauncherRoot(
                 val key = binding.app?.let(AppKey::deserialize)
                 val entry = key?.let { wanted -> viewModel.allApps.value.firstOrNull { it.key == wanted } }
                 if (entry != null) {
-                    LauncherActions.launch(context, entry, null, view)
-                    viewModel.recordLaunch(entry)
+                    val launch = {
+                        LauncherActions.launch(context, entry, null, view)
+                        viewModel.recordLaunch(entry)
+                    }
+                    // A gesture bound to a hidden app is a way into it, so it asks like search does.
+                    if (settings.lockHiddenApps && settings.isHidden(entry.key) && !AppLock.unlocked.value) {
+                        AppLock.authenticate(context, "Open hidden app") { ok -> if (ok) launch() }
+                    } else {
+                        launch()
+                    }
                 } else {
                     Toast.makeText(context, "That app is no longer installed", Toast.LENGTH_SHORT).show()
                 }
