@@ -90,7 +90,6 @@ data class UmbreonSettings(
     /** Blocks pinning, folder edits and widget changes until switched off. */
     val lockLayout: Boolean = false,
     val homeSearchBar: Boolean = false,
-    val showDockHint: Boolean = true,
     val dockBackgroundAlpha: Int = 0,
     val markNewApps: Boolean = true,
     /** Shortcuts other apps pinned to Umbreon, as [PinnedShortcut.serialize] strings. */
@@ -336,7 +335,6 @@ class SettingsRepository(context: Context) {
             sortFolders = prefs.getBoolean(KEY_SORT_FOLDERS, defaults.sortFolders),
             lockLayout = prefs.getBoolean(KEY_LOCK_LAYOUT, defaults.lockLayout),
             homeSearchBar = prefs.getBoolean(KEY_HOME_SEARCH, defaults.homeSearchBar),
-            showDockHint = prefs.getBoolean(KEY_DOCK_HINT, defaults.showDockHint),
             dockBackgroundAlpha = prefs.getInt(KEY_DOCK_ALPHA, defaults.dockBackgroundAlpha).coerceIn(0, 100),
             markNewApps = prefs.getBoolean(KEY_MARK_NEW, defaults.markNewApps),
             pinnedShortcuts = prefs.getString(KEY_PINNED_SHORTCUTS, null).orEmpty().split('\n').filter { it.isNotBlank() },
@@ -389,7 +387,6 @@ class SettingsRepository(context: Context) {
             putBoolean(KEY_SORT_FOLDERS, settings.sortFolders)
             putBoolean(KEY_LOCK_LAYOUT, settings.lockLayout)
             putBoolean(KEY_HOME_SEARCH, settings.homeSearchBar)
-            putBoolean(KEY_DOCK_HINT, settings.showDockHint)
             putInt(KEY_DOCK_ALPHA, settings.dockBackgroundAlpha)
             putBoolean(KEY_MARK_NEW, settings.markNewApps)
             putString(KEY_PINNED_SHORTCUTS, settings.pinnedShortcuts.joinToString("\n"))
@@ -445,7 +442,6 @@ class SettingsRepository(context: Context) {
         put("sortFolders", current.sortFolders)
         put("lockLayout", current.lockLayout)
         put("homeSearchBar", current.homeSearchBar)
-        put("showDockHint", current.showDockHint)
         put("dockBackgroundAlpha", current.dockBackgroundAlpha)
         put("markNewApps", current.markNewApps)
         put("showDock", current.showDock)
@@ -500,7 +496,6 @@ class SettingsRepository(context: Context) {
                 sortFolders = json.optBoolean("sortFolders", settings.sortFolders),
                 lockLayout = json.optBoolean("lockLayout", settings.lockLayout),
                 homeSearchBar = json.optBoolean("homeSearchBar", settings.homeSearchBar),
-                showDockHint = json.optBoolean("showDockHint", settings.showDockHint),
                 dockBackgroundAlpha = json.optInt("dockBackgroundAlpha", settings.dockBackgroundAlpha).coerceIn(0, 100),
                 markNewApps = json.optBoolean("markNewApps", settings.markNewApps),
                 showDock = json.optBoolean("showDock", settings.showDock),
@@ -574,7 +569,6 @@ class SettingsRepository(context: Context) {
         const val KEY_SORT_FOLDERS = "sort_folders"
         const val KEY_LOCK_LAYOUT = "lock_layout"
         const val KEY_HOME_SEARCH = "home_search"
-        const val KEY_DOCK_HINT = "dock_hint"
         const val KEY_DOCK_ALPHA = "dock_alpha"
         const val KEY_MARK_NEW = "mark_new"
         const val KEY_PINNED_SHORTCUTS = "pinned_shortcuts"

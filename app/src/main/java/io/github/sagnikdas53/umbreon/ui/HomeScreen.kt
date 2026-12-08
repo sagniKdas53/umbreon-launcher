@@ -168,19 +168,7 @@ private fun Dock(
     onFolderClick: (DockItem.Group) -> Unit,
     onFolderLongClick: (DockItem.Group) -> Unit,
 ) {
-    if (items.isEmpty()) {
-        if (settings.showDockHint) {
-            Text(
-                text = "Swipe up for your apps · long-press to add favourites here",
-                style = MaterialTheme.typography.labelMedium,
-                color = Color.White.copy(alpha = 0.7f),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 12.dp),
-            )
-        }
-        return
-    }
+    if (items.isEmpty()) return
 
     val background = settings.dockBackgroundAlpha
     // Centred and capped so the dock does not spread five icons across a tablet in landscape.

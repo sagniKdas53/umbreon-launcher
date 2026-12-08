@@ -297,13 +297,6 @@ private fun SettingsList(
             )
         }
         item {
-            SwitchRow(
-                title = "Hint when the dock is empty",
-                checked = settings.showDockHint,
-                onCheckedChange = { value -> viewModel.update { it.copy(showDockHint = value) } },
-            )
-        }
-        item {
             StepperRow(
                 title = "Dock background",
                 value = settings.dockBackgroundAlpha,
@@ -498,8 +491,9 @@ private fun SettingsList(
         }
         item {
             SwitchRow(
-                title = "Frequently used apps",
-                subtitle = "Counts launches on this phone only. Turning it off keeps nothing new.",
+                title = "Most used apps at the top",
+                subtitle = "Counts the apps you open from Umbreon, on this phone only. No extra " +
+                    "permission, never in backups, and erased when you turn this off.",
                 checked = settings.trackUsage,
                 onCheckedChange = { value -> viewModel.update { it.copy(trackUsage = value) } },
             )

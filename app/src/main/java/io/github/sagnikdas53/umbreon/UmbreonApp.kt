@@ -45,6 +45,13 @@ class UmbreonApp : Application() {
                 BadgeListener.reconcile(this@UmbreonApp, wanted)
             }
         }
+        // Turning "most used apps" off, by the switch or an import, erases the launch counts
+        // so nothing lingers that the person believes is gone.
+        scope.launch {
+            settings.state.map { it.trackUsage }.distinctUntilChanged().drop(1).collect { on ->
+                if (!on) usage.clear()
+            }
+        }
     }
 
     override fun onTrimMemory(level: Int) {
