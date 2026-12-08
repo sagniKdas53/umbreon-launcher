@@ -141,4 +141,43 @@ object ContactsSearch {
             }.orEmpty()
         }.getOrDefault(emptyList())
     }
+
+    /**
+     * The number one tap on a contact should call: the default number if the person set one,
+     * otherwise the only number the contact has. Null when there is none, or several and no
+     * default, so the caller can open the contact instead of guessing. Read only on that tap.
+     */
+    fun numberToCall(context: Context, contactId: Long): String? {
+        if (!isPermitted(context)) return null
+        val projection = arrayOf(
+            ContactsContract.CommonDataKinds.Phone.NUMBER,
+            ContactsContract.CommonDataKinds.Phone.NORMALIZED_NUMBER,
+            ContactsContract.CommonDataKinds.Phone.IS_SUPER_PRIMARY,
+        )
+        return runCatching {
+            context.contentResolver.query(
+                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                projection,
+                "${ContactsContract.CommonDataKinds.Phone.CONTACT_ID} = ?",
+                arrayOf(contactId.toString()),
+                null,
+            )?.use { cursor ->
+                val numbers = ArrayList<PhoneNumber>()
+                while (cursor.moveToNext()) {
+                    val number = cursor.getString(0)?.takeIf { it.isNotBlank() } ?: continue
+                    numbers += PhoneNumber(number, cursor.getString(1), cursor.getInt(2) != 0)
+                }
+                pickNumber(numbers)
+            }
+        }.getOrNull()
+    }
+
+    internal class PhoneNumber(val number: String, val normalized: String?, val isDefault: Boolean)
+
+    /** See [numberToCall]. The same number saved twice (synced accounts) counts once. */
+    internal fun pickNumber(numbers: List<PhoneNumber>): String? {
+        numbers.firstOrNull { it.isDefault }?.let { return it.number }
+        val distinct = numbers.distinctBy { it.normalized ?: it.number.filter { c -> c.isDigit() || c == '+' } }
+        return distinct.singleOrNull()?.number
+    }
 }

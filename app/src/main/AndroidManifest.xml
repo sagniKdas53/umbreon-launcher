@@ -23,6 +23,12 @@
     -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
 
+    <!--
+      Optional: asked for the first time the call button on a contact in search is tapped, so that
+      one tap places the call. Declined, the same button opens the dialer with the number filled in.
+    -->
+    <uses-permission android:name="android.permission.CALL_PHONE" />
+
     <!-- The optional lock on hidden apps asks Android's own fingerprint/PIN prompt to confirm the
          owner. Granted at install without a dialog; Umbreon only ever learns yes or no. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
@@ -32,6 +38,8 @@
     <uses-permission android:name="android.permission.ACCESS_HIDDEN_PROFILES" />
 
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <!-- CALL_PHONE would otherwise imply a phone radio; tablets without one still install. -->
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
 
     <!--
       Package visibility: a launcher only needs to see things that are launchable.

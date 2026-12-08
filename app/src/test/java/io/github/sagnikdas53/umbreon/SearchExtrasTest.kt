@@ -5,6 +5,8 @@ import io.github.sagnikdas53.umbreon.data.AppSearch
 import io.github.sagnikdas53.umbreon.data.AppShortcutSearch
 import io.github.sagnikdas53.umbreon.data.PhoneNumbers
 import io.github.sagnikdas53.umbreon.data.Calculator
+import io.github.sagnikdas53.umbreon.data.ContactsSearch
+import io.github.sagnikdas53.umbreon.data.ContactsSearch.PhoneNumber
 import io.github.sagnikdas53.umbreon.data.SystemSettingsSearch
 import io.github.sagnikdas53.umbreon.data.UsageStore
 import io.github.sagnikdas53.umbreon.ui.DrawerIndex
@@ -148,5 +150,31 @@ class SearchExtrasTest {
         assertFalse(isPrivateSpaceQuery("pr"))
         assertFalse(isPrivateSpaceQuery("vate"))
         assertFalse(isPrivateSpaceQuery("photos"))
+    }
+
+    @Test
+    fun `one tap calls the default number, or the only one`() {
+        assertEquals("+91 1", ContactsSearch.pickNumber(listOf(PhoneNumber("+91 1", "+911", false))))
+        assertEquals(
+            "work",
+            ContactsSearch.pickNumber(
+                listOf(PhoneNumber("home", "+912", false), PhoneNumber("work", "+913", true)),
+            ),
+        )
+        // The same number from two synced accounts is still one number.
+        assertEquals(
+            "98765 43210",
+            ContactsSearch.pickNumber(
+                listOf(PhoneNumber("98765 43210", "+919876543210", false), PhoneNumber("+919876543210", "+919876543210", false)),
+            ),
+        )
+    }
+
+    @Test
+    fun `several numbers and no default leaves the choice to the contact card`() {
+        assertNull(
+            ContactsSearch.pickNumber(listOf(PhoneNumber("1", "+911", false), PhoneNumber("2", "+912", false))),
+        )
+        assertNull(ContactsSearch.pickNumber(emptyList()))
     }
 }

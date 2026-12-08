@@ -155,6 +155,19 @@ object LauncherActions {
     }
 
     /**
+     * Calls [number] at once if the person allowed Umbreon to place calls, otherwise opens the
+     * dialer with it filled in, as [dial] does.
+     */
+    fun call(context: Context, number: String) {
+        val allowed = context.checkSelfPermission(android.Manifest.permission.CALL_PHONE) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (!allowed) return dial(context, number)
+        val intent = Intent(Intent.ACTION_CALL, android.net.Uri.fromParts("tel", number, null))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(intent) }.onFailure { dial(context, number) }
+    }
+
+    /**
      * Opens the app store chooser for installing into Private Space, the same thing the system's
      * own launcher offers. Android 15+ only; the store, not Umbreon, does any downloading.
      */
