@@ -1,15 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Umbreon's ring mark: a gold band on a night-dark field. -->
     <path
-        android:pathData="M54,32a22,22 0 1,1 -0.01,0"
-        android:strokeColor="#F2C94C"
-        android:strokeWidth="7"
-        android:strokeLineCap="round" />
+        android:fillColor="#F2C94C"
+        android:pathData="M72.97,45.85A22,22 0 1,1 35.03,45.85A19,19 0 0,0 72.97,45.85Z" />
     <path
-        android:pathData="M54,46a8,8 0 1,1 -0.01,0"
-        android:fillColor="#F2C94C" />
+        android:fillColor="#FFF1C2"
+        android:pathData="M54,34.5Q54.83,42.17 62.5,43Q54.83,43.83 54,51.5Q53.17,43.83 45.5,43Q53.17,42.17 54,34.5Z" />
 </vector>
