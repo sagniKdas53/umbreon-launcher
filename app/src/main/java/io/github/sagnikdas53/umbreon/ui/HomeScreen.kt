@@ -107,10 +107,14 @@ fun HomeScreen(
                 modifier = Modifier.padding(bottom = 16.dp),
             )
 
+            // Scrolls only when the widgets are taller than the space for them. A scroll that is
+            // always on swallows every vertical drag that starts over the widget area, even with
+            // nothing to scroll, so swiping up there would never reach the home gestures.
+            val widgetScroll = rememberScrollState()
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .verticalScroll(rememberScrollState()),
+                    .verticalScroll(widgetScroll, enabled = widgetScroll.maxValue > 0),
                 verticalArrangement = Arrangement.Top,
             ) {
                 WidgetStack(
