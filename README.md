@@ -32,7 +32,7 @@ to send anywhere and nothing for it to fetch.
 - **Long-press an app** — its app shortcuts, pin to dock, hide from drawer, app info, uninstall.
 - **Locked hidden apps** — optionally, hidden apps only show (in search or in settings) after your
   fingerprint, face or screen-lock PIN, through Android's own prompt. They lock again as soon as
-  you leave the home screen.
+  you leave the home screen. While the lock is on, hidden apps also stay off the dock.
 - **Work profile** — apps from a work profile appear with their badge and launch correctly.
 - **Icons** — adaptive icons re-masked to the shape you choose (system, circle, rounded, square),
   Android 13 themed (monochrome) icons, and legacy icons normalised onto a plate of their own

@@ -250,7 +250,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     private companion object {
         fun buildDock(apps: List<AppEntry>, settings: UmbreonSettings): List<DockItem> {
-            val byKey = apps.associateBy { it.key.serialize() }
+            // With the lock on, hidden apps stay off the dock too, whatever a backup pinned there:
+            // the dock is outside the lock, and its long-press menu offers Unhide.
+            val byKey = apps.asSequence()
+                .filterNot { settings.lockHiddenApps && settings.isHidden(it.key) }
+                .associateBy { it.key.serialize() }
             return settings.favorites.mapNotNull { id ->
                 val folderId = Folder.idOf(id)
                 if (folderId == null) {
