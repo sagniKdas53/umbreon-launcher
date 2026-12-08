@@ -403,7 +403,9 @@ fun AppDrawer(
                             onInstall = { LauncherActions.installInPrivateSpace(context, privateSpace.user) },
                         )
                     }
-                    if (!searching && !privateSpace.locked) {
+                    // Also while a search for "private" is what revealed the container, so a tucked
+                    // away space can still be browsed once unlocked.
+                    if (!privateSpace.locked) {
                         items(items = privateApps, key = { "private:" + it.key.serialize() }) { entry ->
                             if (isList) {
                                 AppListRow(

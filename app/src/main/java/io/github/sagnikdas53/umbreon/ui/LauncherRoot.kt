@@ -122,6 +122,16 @@ fun LauncherRoot(
         }
     }
 
+    // A menu or dialog for a Private Space app holds its own copy of the entry, so it would
+    // outlive the app leaving the list. Close it the moment the space locks or goes away.
+    val privateOpen = privateSpace?.locked == false
+    LaunchedEffect(privateOpen) {
+        if (!privateOpen) {
+            if (appMenu?.first?.isPrivate == true) appMenu = null
+            if (customizing?.isPrivate == true) customizing = null
+        }
+    }
+
     // The settings file pickers are registered here rather than inside SettingsScreen so they
     // exist whether or not settings is on screen. A document picker can outlive this process, and
     // on the way back a result reaches only a launcher that has re-registered under the same key;
