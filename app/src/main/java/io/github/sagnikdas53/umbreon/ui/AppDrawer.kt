@@ -40,6 +40,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -119,6 +120,8 @@ fun AppDrawer(
     onShortcutLongClick: (LiveShortcut) -> Unit = {},
     appShortcutResults: List<AppShortcut> = emptyList(),
     onAppShortcutClick: (AppShortcut) -> Unit = {},
+    hiddenLocked: Boolean = false,
+    onUnlockHidden: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val gridState = rememberLazyGridState()
@@ -220,8 +223,9 @@ fun AppDrawer(
                 .focusRequester(focusRequester),
         )
 
+        val offerUnlock = searching && hiddenLocked
         if (apps.isEmpty() && extras.isEmpty && !showFrequent && !showShortcuts && shortcutResults.isEmpty() &&
-            actionResults.isEmpty()
+            actionResults.isEmpty() && !offerUnlock
         ) {
             Box(
                 modifier = Modifier.fillMaxWidth().weight(1f),
@@ -375,6 +379,17 @@ fun AppDrawer(
                             onClick = { bounds -> onAppClick(entry, bounds) },
                             onLongClick = { bounds -> onAppLongClick(entry, bounds) },
                             labelColor = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+                if (offerUnlock) {
+                    // Last, so it never pushes a result down; it does not say whether anything hidden matched.
+                    fullSpan("unlock-hidden") {
+                        ExtraRow(
+                            title = "Hidden apps are locked",
+                            subtitle = "Tap to unlock them for this search",
+                            leading = { Icon(Icons.Default.Lock, contentDescription = null) },
+                            onClick = onUnlockHidden,
                         )
                     }
                 }

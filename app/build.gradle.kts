@@ -150,6 +150,7 @@ dependencies {
 val allowedPermissions = setOf(
     "android.permission.BIND_APPWIDGET", // hosting widgets
     "android.permission.READ_CONTACTS", // optional contact search
+    "android.permission.USE_BIOMETRIC", // optional lock on hidden apps (system prompt only)
 )
 
 abstract class VerifyNoNetworkPermissionTask : DefaultTask() {

@@ -1,6 +1,7 @@
 package io.github.sagnikdas53.umbreon.ui
 
 import io.github.sagnikdas53.umbreon.UmbreonApp
+import io.github.sagnikdas53.umbreon.system.AppLock
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -87,6 +88,7 @@ fun LauncherRoot(
     val shortcuts by viewModel.shortcuts.collectAsStateWithLifecycle()
     val shortcutResults by viewModel.shortcutResults.collectAsStateWithLifecycle()
     val appShortcutResults by viewModel.appShortcutResults.collectAsStateWithLifecycle()
+    val hiddenSearchLocked by viewModel.hiddenSearchLocked.collectAsStateWithLifecycle()
     var removingShortcut by remember { mutableStateOf<LiveShortcut?>(null) }
 
     val iconSpec = rememberIconSpec(settings)
@@ -106,6 +108,17 @@ fun LauncherRoot(
     var addingToFolder by remember { mutableStateOf<AppEntry?>(null) }
     var customizing by remember { mutableStateOf<AppEntry?>(null) }
     var appMenu by remember { mutableStateOf<Pair<AppEntry, AndroidRect?>?>(null) }
+
+    // Menus and dialogs keep their own copy of an entry, so one showing a hidden app would
+    // outlive the lock (say, screen off and on again) and still offer Unhide. Close it.
+    val hiddenUnlocked by AppLock.unlocked.collectAsStateWithLifecycle()
+    val hiddenProtected = settings.lockHiddenApps && !hiddenUnlocked
+    LaunchedEffect(hiddenProtected) {
+        if (hiddenProtected) {
+            if (appMenu?.first?.let { settings.isHidden(it.key) } == true) appMenu = null
+            if (customizing?.let { settings.isHidden(it.key) } == true) customizing = null
+        }
+    }
 
     // The settings file pickers are registered here rather than inside SettingsScreen so they
     // exist whether or not settings is on screen. A document picker can outlive this process, and
@@ -207,8 +220,16 @@ fun LauncherRoot(
                 val key = binding.app?.let(AppKey::deserialize)
                 val entry = key?.let { wanted -> viewModel.allApps.value.firstOrNull { it.key == wanted } }
                 if (entry != null) {
-                    LauncherActions.launch(context, entry, null, view)
-                    viewModel.recordLaunch(entry)
+                    val launch = {
+                        LauncherActions.launch(context, entry, null, view)
+                        viewModel.recordLaunch(entry)
+                    }
+                    // A gesture bound to a hidden app is a way into it, so it asks like search does.
+                    if (settings.lockHiddenApps && settings.isHidden(entry.key) && !AppLock.unlocked.value) {
+                        AppLock.authenticate(context, "Open hidden app") { ok -> if (ok) launch() }
+                    } else {
+                        launch()
+                    }
                 } else {
                     Toast.makeText(context, "That app is no longer installed", Toast.LENGTH_SHORT).show()
                 }
@@ -348,6 +369,8 @@ fun LauncherRoot(
                     },
                     onShortcutLongClick = { shortcut -> if (!settings.lockLayout) removingShortcut = shortcut },
                     appShortcutResults = appShortcutResults,
+                    hiddenLocked = hiddenSearchLocked,
+                    onUnlockHidden = { AppLock.authenticate(context, "Unlock hidden apps") },
                     onAppShortcutClick = { shortcut ->
                         LauncherActions.startShortcut(context, shortcut.info, null, view)
                         closeDrawer()
