@@ -1,15 +1,30 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Umbreon's ring mark: a gold band on a night-dark field. -->
+    <path android:pathData="M22,54a32,32 0 1,0 64,0a32,32 0 1,0 -64,0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="54" android:centerY="54" android:gradientRadius="32">
+                <item android:offset="0" android:color="#00F2C94C" />
+                <item android:offset="0.69" android:color="#00F2C94C" />
+                <item android:offset="0.71" android:color="#4DF2C94C" />
+                <item android:offset="1" android:color="#00F2C94C" />
+            </gradient>
+        </aapt:attr>
+    </path>
     <path
-        android:pathData="M54,32a22,22 0 1,1 -0.01,0"
-        android:strokeColor="#F2C94C"
-        android:strokeWidth="7"
-        android:strokeLineCap="round" />
+        android:fillColor="#1E1B36"
+        android:pathData="M33.5,54a20.5,20.5 0 1,0 41,0a20.5,20.5 0 1,0 -41,0Z" />
     <path
-        android:pathData="M54,46a8,8 0 1,1 -0.01,0"
-        android:fillColor="#F2C94C" />
+        android:fillColor="#F2C94C"
+        android:fillType="evenOdd"
+        android:pathData="M30,54a24,24 0 1,0 48,0a24,24 0 1,0 -48,0ZM33.5,54a20.5,20.5 0 1,0 41,0a20.5,20.5 0 1,0 -41,0Z" />
+    <path
+        android:fillColor="#FFF6D8"
+        android:pathData="M70.5,27.5Q71.2,36.8 80.5,37.5Q71.2,38.2 70.5,47.5Q69.8,38.2 60.5,37.5Q69.8,36.8 70.5,27.5Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M68.1,37.5a2.4,2.4 0 1,0 4.8,0a2.4,2.4 0 1,0 -4.8,0Z" />
 </vector>
