@@ -157,8 +157,8 @@ fun AppDrawer(
     val actionResults = remember(appShortcutResults, shortcutResults) {
         if (shortcutResults.isEmpty()) appShortcutResults
         else {
-            val pinned = shortcutResults.mapTo(HashSet()) { it.info.`package` to it.info.id }
-            appShortcutResults.filterNot { (it.info.`package` to it.info.id) in pinned }
+            val pinned = shortcutResults.mapTo(HashSet()) { Triple(it.info.`package`, it.info.id, it.info.userHandle) }
+            appShortcutResults.filterNot { Triple(it.info.`package`, it.info.id, it.info.userHandle) in pinned }
         }
     }
 

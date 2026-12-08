@@ -47,8 +47,10 @@ object AppShortcutSearch {
             val found = query(launcherApps, user) ?: continue
             for (info in found) {
                 if (!info.isEnabled) continue
-                val appLabel = info.activity?.let(labels::get)
-                    ?: byPackage[info.`package`]?.singleOrNull()
+                // A shortcut tied to an activity that is not listed (say, a hidden one) stays out;
+                // only one with no activity falls back to its package's single listed entry.
+                val activity = info.activity
+                val appLabel = (if (activity != null) labels[activity] else byPackage[info.`package`]?.singleOrNull())
                     ?: continue
                 val label = LauncherActions.shortcutLabel(info)
                 if (label.isNotBlank()) results += AppShortcut(info, label, appLabel)
