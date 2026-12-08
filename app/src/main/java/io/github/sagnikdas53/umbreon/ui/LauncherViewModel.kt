@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.sagnikdas53.umbreon.UmbreonApp
 import io.github.sagnikdas53.umbreon.data.AppEntry
+import io.github.sagnikdas53.umbreon.data.AppKey
 import io.github.sagnikdas53.umbreon.data.AppSearch
 import io.github.sagnikdas53.umbreon.data.LiveShortcut
 import io.github.sagnikdas53.umbreon.data.PinnedShortcut
@@ -158,7 +159,27 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     val shortcuts: StateFlow<List<LiveShortcut>> =
         combine(umbreon.apps.shortcutGeneration, settings.map { it.pinnedShortcuts }.distinctUntilChanged()) { _, pins ->
             PinnedShortcuts.load(umbreon, pins.mapNotNull(PinnedShortcut::deserialize))
-        }.flowOn(Dispatchers.IO).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        }.flowOn(Dispatchers.IO).combine(settings) { list, settings ->
+            // With the lock on, a shortcut pinned from a hidden app is as hidden as the app: it
+            // would otherwise be a way into it that skips the lock.
+            if (!settings.lockHiddenApps || settings.hidden.isEmpty()) list
+            else list.filterNot { isProtected(it, settings) }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /**
+     * Whether [shortcut] belongs to a hidden app: its own activity when it names one, otherwise any
+     * hidden activity of the same package in the same profile.
+     */
+    private fun isProtected(shortcut: LiveShortcut, settings: UmbreonSettings): Boolean {
+        val pin = shortcut.pin
+        val activity = shortcut.info.activity
+        if (activity != null) {
+            return settings.isHidden(AppKey(activity.packageName, activity.className, pin.userSerial))
+        }
+        val prefix = "${pin.packageName}/"
+        val suffix = "/${pin.userSerial}"
+        return settings.hidden.any { it.startsWith(prefix) && it.endsWith(suffix) }
+    }
 
     /** Shortcuts matching the current query, shown with the search extras. */
     val shortcutResults: StateFlow<List<LiveShortcut>> =
