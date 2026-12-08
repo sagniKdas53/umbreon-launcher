@@ -36,6 +36,8 @@ class UsageStore(context: Context) {
 
     @Synchronized
     fun clear() {
+        // Nothing stored means nothing to erase: skip the disk write on every cold start.
+        if (entries.isEmpty()) return
         entries.clear()
         prefs.edit().clear().apply()
         _scores.value = emptyMap()
