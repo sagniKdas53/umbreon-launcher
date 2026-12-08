@@ -10,6 +10,7 @@ import android.hardware.biometrics.BiometricPrompt
 import android.os.Build
 import android.os.CancellationSignal
 import androidx.activity.ComponentActivity
+import androidx.annotation.RequiresApi
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -56,6 +57,7 @@ object AppLock {
     }
 
     /** Android 10 and later: fingerprint or face, with the screen-lock PIN as the fallback. */
+    @RequiresApi(Build.VERSION_CODES.Q)
     private fun prompt(activity: ComponentActivity, title: String, done: (Boolean) -> Unit) {
         val builder = BiometricPrompt.Builder(activity).setTitle(title)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
