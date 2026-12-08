@@ -109,6 +109,17 @@ fun LauncherRoot(
     var customizing by remember { mutableStateOf<AppEntry?>(null) }
     var appMenu by remember { mutableStateOf<Pair<AppEntry, AndroidRect?>?>(null) }
 
+    // Menus and dialogs keep their own copy of an entry, so one showing a hidden app would
+    // outlive the lock (say, screen off and on again) and still offer Unhide. Close it.
+    val hiddenUnlocked by AppLock.unlocked.collectAsStateWithLifecycle()
+    val hiddenProtected = settings.lockHiddenApps && !hiddenUnlocked
+    LaunchedEffect(hiddenProtected) {
+        if (hiddenProtected) {
+            if (appMenu?.first?.let { settings.isHidden(it.key) } == true) appMenu = null
+            if (customizing?.let { settings.isHidden(it.key) } == true) customizing = null
+        }
+    }
+
     // The settings file pickers are registered here rather than inside SettingsScreen so they
     // exist whether or not settings is on screen. A document picker can outlive this process, and
     // on the way back a result reaches only a launcher that has re-registered under the same key;
