@@ -106,8 +106,10 @@ object PhoneNumbers {
     fun parse(rawQuery: String): String? {
         val query = rawQuery.trim()
         if (!allowed.matches(query)) return null
-        // Bare sums such as "12-4" are the calculator's; a number needs a few digits.
-        if (query.count { it.isDigit() } < 3) return null
+        // Bare sums such as "1-4" are the calculator's; a number needs a few digits. Service
+        // codes such as *#06# are unambiguous and may be shorter.
+        val service = query.first() == '*' || query.first() == '#'
+        if (query.count { it.isDigit() } < (if (service) 1 else 3)) return null
         if (query.count { it == '(' } != query.count { it == ')' }) return null
         return query
     }
