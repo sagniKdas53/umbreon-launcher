@@ -509,7 +509,10 @@ class SettingsRepository(context: Context) {
                 // nor a hand-edited file may restore more pins than the dock will show.
                 favorites = (json.optJSONArray("favorites")?.toStringList() ?: settings.favorites)
                     .take(dockColumns),
-                hidden = json.optJSONArray("hidden")?.toStringList()?.toSet() ?: settings.hidden,
+                hidden = (json.optJSONArray("hidden")?.toStringList()?.toSet() ?: settings.hidden).let { imported ->
+                    // While hidden apps are locked, an import may hide more but never reveal any.
+                    if (settings.lockHiddenApps) imported + settings.hidden else imported
+                },
             )
         }
         true

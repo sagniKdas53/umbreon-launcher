@@ -50,8 +50,11 @@ object AppLock {
             if (ok) _unlocked.value = true
             onResult(ok)
         }
-        val activity = context.findActivity()
-        if (activity == null || !isAvailable(activity)) return done(false)
+        val activity = context.findActivity() ?: return done(false)
+        // With no screen lock there is nothing to confirm against, and anyone holding the phone
+        // already has it all; refusing would only trap the person (say, after a restore or after
+        // removing their screen lock) with a lock they cannot turn off.
+        if (!isAvailable(activity)) return done(true)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) prompt(activity, title, done)
         else confirmCredential(activity, title, done)
     }
