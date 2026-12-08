@@ -65,6 +65,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -185,7 +186,7 @@ fun AppDrawer(
 
     // The number waiting on the call permission dialog. Either answer still reaches the number:
     // allowed, it is called; declined, the dialer opens with it filled in.
-    var pendingCall by remember { mutableStateOf<String?>(null) }
+    var pendingCall by rememberSaveable { mutableStateOf<String?>(null) }
     val callPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         pendingCall?.let { number -> LauncherActions.call(context, number) }
         pendingCall = null
