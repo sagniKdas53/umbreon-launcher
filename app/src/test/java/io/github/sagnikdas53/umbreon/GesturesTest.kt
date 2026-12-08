@@ -17,8 +17,18 @@ class GesturesTest {
     fun `one finger vertical swipes`() {
         assertEquals(GestureType.SWIPE_UP, classify(1, Offset(0f, -200f), 0f, t))
         assertEquals(GestureType.SWIPE_DOWN, classify(1, Offset(10f, 200f), 0f, t))
-        assertNull(classify(1, Offset(300f, 150f), 0f, t))
         assertNull(classify(1, Offset(0f, 50f), 0f, t))
+    }
+
+    @Test
+    fun `one finger horizontal swipes`() {
+        assertEquals(GestureType.SWIPE_RIGHT, classify(1, Offset(300f, 150f), 0f, t))
+        assertEquals(GestureType.SWIPE_LEFT, classify(1, Offset(-250f, 40f), 0f, t))
+        // Short, or more vertical than horizontal, is not a sideways swipe.
+        assertNull(classify(1, Offset(60f, 10f), 0f, t))
+        assertEquals(GestureType.SWIPE_UP, classify(1, Offset(150f, -300f), 0f, t))
+        // Two fingers sideways stays unassigned.
+        assertNull(classify(2, Offset(300f, 0f), 0f, t))
     }
 
     @Test

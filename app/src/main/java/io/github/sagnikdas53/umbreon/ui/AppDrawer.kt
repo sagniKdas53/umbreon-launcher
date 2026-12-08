@@ -1,5 +1,6 @@
 package io.github.sagnikdas53.umbreon.ui
 
+import android.content.pm.ShortcutInfo
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -37,6 +38,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
@@ -84,6 +86,7 @@ import io.github.sagnikdas53.umbreon.data.EnterAction
 import io.github.sagnikdas53.umbreon.data.IconSpec
 import io.github.sagnikdas53.umbreon.data.LauncherActions
 import io.github.sagnikdas53.umbreon.data.LiveShortcut
+import io.github.sagnikdas53.umbreon.data.AppShortcut
 import io.github.sagnikdas53.umbreon.data.SearchExtras
 import io.github.sagnikdas53.umbreon.data.SettingsShortcut
 import io.github.sagnikdas53.umbreon.data.UmbreonSettings
@@ -114,6 +117,8 @@ fun AppDrawer(
     shortcutResults: List<LiveShortcut> = emptyList(),
     onShortcutClick: (LiveShortcut) -> Unit = {},
     onShortcutLongClick: (LiveShortcut) -> Unit = {},
+    appShortcutResults: List<AppShortcut> = emptyList(),
+    onAppShortcutClick: (AppShortcut) -> Unit = {},
 ) {
     val context = LocalContext.current
     val gridState = rememberLazyGridState()
@@ -141,6 +146,20 @@ fun AppDrawer(
     fun openSettingsPage(shortcut: SettingsShortcut) {
         LauncherActions.openSettingsPage(context, shortcut.action)
         onExtraOpened()
+    }
+
+    fun dial(number: String) {
+        LauncherActions.dial(context, number)
+        onExtraOpened()
+    }
+
+    // A pinned shortcut already listed is not listed again as one of its app's actions.
+    val actionResults = remember(appShortcutResults, shortcutResults) {
+        if (shortcutResults.isEmpty()) appShortcutResults
+        else {
+            val pinned = shortcutResults.mapTo(HashSet()) { Triple(it.info.`package`, it.info.id, it.info.userHandle) }
+            appShortcutResults.filterNot { Triple(it.info.`package`, it.info.id, it.info.userHandle) in pinned }
+        }
     }
 
     fun openContact(contact: ContactMatch) {
@@ -172,15 +191,19 @@ fun AppDrawer(
             keyboardActions = KeyboardActions(
                 onGo = {
                     keyboard?.hide()
-                    // Same order the rows are drawn in: settings, contacts, shortcuts, then apps.
-                    // Extras still showing an earlier query (debounce, contact lookup) are
-                    // skipped, so Enter never opens a result for text no longer in the field.
+                    // Same order the rows are drawn in: number, settings, contacts, shortcuts, then
+                    // apps. Actions inside apps match loosely shared words like "new", so they
+                    // come last, only when no app matches. Extras still showing an earlier query
+                    // (debounce, contact lookup) are skipped, so Enter never opens a result for
+                    // text no longer in the field.
                     val current = if (extras.query == query) extras else SearchExtras.NONE
                     when {
+                        current.dial != null -> dial(current.dial)
                         current.settings.isNotEmpty() -> openSettingsPage(current.settings.first())
                         current.contacts.isNotEmpty() -> openContact(current.contacts.first())
                         shortcutResults.isNotEmpty() -> onShortcutClick(shortcutResults.first())
                         apps.isNotEmpty() -> onAppClick(apps.first(), AndroidRect())
+                        actionResults.isNotEmpty() -> onAppShortcutClick(actionResults.first())
                     }
                 },
                 onDone = { keyboard?.hide() },
@@ -197,7 +220,9 @@ fun AppDrawer(
                 .focusRequester(focusRequester),
         )
 
-        if (apps.isEmpty() && extras.isEmpty && !showFrequent && !showShortcuts && shortcutResults.isEmpty()) {
+        if (apps.isEmpty() && extras.isEmpty && !showFrequent && !showShortcuts && shortcutResults.isEmpty() &&
+            actionResults.isEmpty()
+        ) {
             Box(
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 contentAlignment = Alignment.TopCenter,
@@ -252,6 +277,16 @@ fun AppDrawer(
                             )
                         }
                     }
+                    extras.dial?.let { number ->
+                        fullSpan("dial") {
+                            ExtraRow(
+                                title = number,
+                                subtitle = "Open in the dialer",
+                                leading = { Icon(Icons.Default.Call, contentDescription = null) },
+                                onClick = { dial(number) },
+                            )
+                        }
+                    }
                     for (shortcut in extras.settings) {
                         fullSpan("settings:${shortcut.action}") {
                             ExtraRow(
@@ -277,7 +312,18 @@ fun AppDrawer(
                             ShortcutRow(shortcut, onShortcutClick, onShortcutLongClick)
                         }
                     }
-                    if ((!extras.isEmpty || shortcutResults.isNotEmpty()) && apps.isNotEmpty()) {
+                    for (action in actionResults) {
+                        fullSpan("action:${action.id}") {
+                            ShortcutIconRow(
+                                info = action.info,
+                                revision = action.revision,
+                                title = action.label,
+                                subtitle = action.appLabel,
+                                onClick = { onAppShortcutClick(action) },
+                            )
+                        }
+                    }
+                    if ((!extras.isEmpty || shortcutResults.isNotEmpty() || actionResults.isNotEmpty()) && apps.isNotEmpty()) {
                         fullSpan("apps-header") { SectionLabel("Apps") }
                     }
                 }
@@ -360,16 +406,37 @@ private fun ShortcutRow(
     onClick: (LiveShortcut) -> Unit,
     onLongClick: (LiveShortcut) -> Unit,
 ) {
+    ShortcutIconRow(
+        info = shortcut.info,
+        revision = shortcut.revision,
+        title = shortcut.label,
+        onClick = { onClick(shortcut) },
+        onLongClick = { onLongClick(shortcut) },
+    )
+}
+
+/** A shortcut with its own icon, as the app that published it drew it. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ShortcutIconRow(
+    info: ShortcutInfo,
+    revision: Long,
+    title: String,
+    onClick: () -> Unit,
+    subtitle: String? = null,
+    onLongClick: (() -> Unit)? = null,
+) {
     val cache = LocalIconCache.current
     val sizePx = with(androidx.compose.ui.platform.LocalDensity.current) { 40.dp.toPx().toInt() }
-    var icon by remember(shortcut.pin, shortcut.revision) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
-    LaunchedEffect(shortcut.pin, shortcut.revision) { icon = cache.loadShortcut(shortcut.info, sizePx) }
+    val identity = Triple(info.`package`, info.id, info.userHandle)
+    var icon by remember(identity, revision) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    LaunchedEffect(identity, revision) { icon = cache.loadShortcut(info, sizePx) }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .combinedClickable(onClick = { onClick(shortcut) }, onLongClick = { onLongClick(shortcut) })
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
         val bitmap = icon
@@ -378,7 +445,18 @@ private fun ShortcutRow(
         } else {
             Box(Modifier.size(40.dp))
         }
-        Text(shortcut.label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (subtitle != null) {
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }
 

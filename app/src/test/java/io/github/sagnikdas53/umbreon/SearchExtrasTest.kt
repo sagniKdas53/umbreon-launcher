@@ -2,6 +2,8 @@ package io.github.sagnikdas53.umbreon
 
 import io.github.sagnikdas53.umbreon.data.AppKey
 import io.github.sagnikdas53.umbreon.data.AppSearch
+import io.github.sagnikdas53.umbreon.data.AppShortcutSearch
+import io.github.sagnikdas53.umbreon.data.PhoneNumbers
 import io.github.sagnikdas53.umbreon.data.Calculator
 import io.github.sagnikdas53.umbreon.data.SystemSettingsSearch
 import io.github.sagnikdas53.umbreon.data.UsageStore
@@ -105,5 +107,33 @@ class SearchExtrasTest {
     fun `app keys serialise stably`() {
         val key = AppKey("com.example", "com.example.Main", 0)
         assertEquals(key, AppKey.deserialize(key.serialize()))
+    }
+
+    @Test
+    fun `phone numbers are recognised and sums are not`() {
+        assertEquals("+1 (555) 123-4567", PhoneNumbers.parse(" +1 (555) 123-4567 "))
+        assertEquals("112", PhoneNumbers.parse("112"))
+        assertEquals("(555) 1234", PhoneNumbers.parse("(555) 1234"))
+        assertEquals("*#06#", PhoneNumbers.parse("*#06#"))
+        assertNull(PhoneNumbers.parse("12"))
+        assertNull(PhoneNumbers.parse("2+3"))
+        assertNull(PhoneNumbers.parse("6x7"))
+        assertNull(PhoneNumbers.parse("12*34"))
+        assertNull(PhoneNumbers.parse("1password"))
+        assertNull(PhoneNumbers.parse("555) 123"))
+        assertNull(PhoneNumbers.parse("hello"))
+    }
+
+    @Test
+    fun `app actions match on whole words, not loose letters`() {
+        val labels = listOf("New tab", "New incognito tab", "Compose", "Scan QR code", "Settings")
+        val find = { q: String -> AppShortcutSearch.best(labels, q, 4) { AppSearch.Prepared(it) } }
+        assertEquals(listOf("Compose"), find("comp"))
+        assertEquals(listOf("New tab", "New incognito tab"), find("new"))
+        assertEquals(listOf("Scan QR code"), find("qr"))
+        assertEquals(listOf("New incognito tab"), find("incog"))
+        // A substring or subsequence alone is not enough.
+        assertEquals(emptyList<String>(), find("ompo"))
+        assertEquals(emptyList<String>(), find("c"))
     }
 }

@@ -10,7 +10,7 @@ import kotlin.math.abs
 import kotlin.math.hypot
 
 /**
- * Recognises one- and two-finger vertical swipes and pinches on the home screen, deciding once
+ * Recognises one-finger swipes in any direction, two-finger vertical swipes and pinches on the home screen, deciding once
  * every finger has lifted.
  *
  * The tap detector on the same node sees each event first and consumes the down and up of every
@@ -86,6 +86,8 @@ internal fun classify(pointers: Int, delta: Offset, spanChange: Float, threshold
         return null
     }
     if (vertical) return if (dy < 0) GestureType.SWIPE_UP else GestureType.SWIPE_DOWN
+    val dx = delta.x
+    if (abs(dx) > threshold && abs(dx) > abs(dy)) return if (dx < 0) GestureType.SWIPE_LEFT else GestureType.SWIPE_RIGHT
     return null
 }
 

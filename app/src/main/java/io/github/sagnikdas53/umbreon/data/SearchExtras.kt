@@ -24,12 +24,14 @@ data class ContactMatch(val id: Long, val lookupKey: String, val name: String) {
 @Immutable
 data class SearchExtras(
     val calculation: String? = null,
+    /** The typed text as a phone number, offered to the dialer. */
+    val dial: String? = null,
     val settings: List<SettingsShortcut> = emptyList(),
     val contacts: List<ContactMatch> = emptyList(),
     /** The query these results were computed for; they lag the field while debounced. */
     val query: String = "",
 ) {
-    val isEmpty: Boolean get() = calculation == null && settings.isEmpty() && contacts.isEmpty()
+    val isEmpty: Boolean get() = calculation == null && dial == null && settings.isEmpty() && contacts.isEmpty()
 
     companion object {
         val NONE = SearchExtras()
@@ -89,6 +91,27 @@ object SystemSettingsSearch {
             .take(limit)
             .map { it.first }
             .toList()
+    }
+}
+
+/**
+ * Recognises a typed phone number, so search can hand it to the dialer. Opening the dialer with a
+ * number filled in needs no permission; the person still presses call there.
+ */
+object PhoneNumbers {
+
+    private val allowed = Regex("""^\+?\(?[0-9][0-9 ()\-.]*[0-9#]$|^[*#][0-9*#]+#$""")
+
+    /** [rawQuery] as something to dial, or null if it does not look like a number. */
+    fun parse(rawQuery: String): String? {
+        val query = rawQuery.trim()
+        if (!allowed.matches(query)) return null
+        // Bare sums such as "1-4" are the calculator's; a number needs a few digits. Service
+        // codes such as *#06# are unambiguous and may be shorter.
+        val service = query.first() == '*' || query.first() == '#'
+        if (query.count { it.isDigit() } < (if (service) 1 else 3)) return null
+        if (query.count { it == '(' } != query.count { it == ')' }) return null
+        return query
     }
 }
 

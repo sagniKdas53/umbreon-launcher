@@ -6,6 +6,8 @@ import androidx.compose.runtime.Immutable
 enum class GestureType(val title: String) {
     SWIPE_UP("Swipe up"),
     SWIPE_DOWN("Swipe down"),
+    SWIPE_LEFT("Swipe left"),
+    SWIPE_RIGHT("Swipe right"),
     DOUBLE_TAP("Double tap"),
     TWO_FINGER_UP("Two-finger swipe up"),
     TWO_FINGER_DOWN("Two-finger swipe down"),
