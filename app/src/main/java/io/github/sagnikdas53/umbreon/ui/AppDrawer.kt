@@ -4,7 +4,11 @@ import androidx.compose.material3.TextButton
 import io.github.sagnikdas53.umbreon.data.AppSearch
 import io.github.sagnikdas53.umbreon.data.PrivateSpace
 import android.content.pm.ShortcutInfo
+import android.Manifest
 import android.content.ClipData
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
@@ -85,6 +89,7 @@ import androidx.compose.ui.unit.dp
 import io.github.sagnikdas53.umbreon.R
 import io.github.sagnikdas53.umbreon.data.AppEntry
 import io.github.sagnikdas53.umbreon.data.ContactMatch
+import io.github.sagnikdas53.umbreon.data.ContactsSearch
 import io.github.sagnikdas53.umbreon.data.DrawerLayout
 import io.github.sagnikdas53.umbreon.data.EnterAction
 import io.github.sagnikdas53.umbreon.data.IconSpec
@@ -94,7 +99,9 @@ import io.github.sagnikdas53.umbreon.data.AppShortcut
 import io.github.sagnikdas53.umbreon.data.SearchExtras
 import io.github.sagnikdas53.umbreon.data.SettingsShortcut
 import io.github.sagnikdas53.umbreon.data.UmbreonSettings
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import android.graphics.Rect as AndroidRect
 
 /**
@@ -174,6 +181,33 @@ fun AppDrawer(
     fun openContact(contact: ContactMatch) {
         LauncherActions.openContact(context, contact.uri)
         onExtraOpened()
+    }
+
+    // The number waiting on the call permission dialog. Either answer still reaches the number:
+    // allowed, it is called; declined, the dialer opens with it filled in.
+    var pendingCall by remember { mutableStateOf<String?>(null) }
+    val callPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        pendingCall?.let { number -> LauncherActions.call(context, number) }
+        pendingCall = null
+        onExtraOpened()
+    }
+
+    /** One tap from search to a ringing phone, for a contact with one number or a default one. */
+    fun callContact(contact: ContactMatch) {
+        scope.launch {
+            val number = withContext(Dispatchers.IO) { ContactsSearch.numberToCall(context, contact.id) }
+            when {
+                number == null -> openContact(contact)
+                context.checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED -> {
+                    LauncherActions.call(context, number)
+                    onExtraOpened()
+                }
+                else -> {
+                    pendingCall = number
+                    callPermission.launch(Manifest.permission.CALL_PHONE)
+                }
+            }
+        }
     }
 
     Column(modifier = modifier.fillMaxSize()) {
@@ -320,6 +354,11 @@ fun AppDrawer(
                                 subtitle = "Contact",
                                 leading = { Icon(Icons.Default.Person, contentDescription = null) },
                                 onClick = { openContact(contact) },
+                                trailing = {
+                                    IconButton(onClick = { callContact(contact) }) {
+                                        Icon(Icons.Default.Call, contentDescription = "Call ${contact.name}")
+                                    }
+                                },
                             )
                         }
                     }
@@ -590,6 +629,7 @@ private fun ExtraRow(
     subtitle: String,
     onClick: () -> Unit,
     leading: (@Composable () -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -620,6 +660,7 @@ private fun ExtraRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        trailing?.invoke()
     }
 }
 
