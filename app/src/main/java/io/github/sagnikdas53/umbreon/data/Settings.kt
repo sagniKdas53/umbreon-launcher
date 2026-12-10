@@ -24,6 +24,9 @@ enum class BadgeStyle { DOT, COUNT }
 /** What the keyboard's enter key does in the drawer's search box. */
 enum class EnterAction { OPEN_FIRST, CLOSE_KEYBOARD }
 
+/** How far an app is hidden: not at all, from the drawer only, or from search as well. */
+enum class HideLevel { NONE, DRAWER, EVERYWHERE }
+
 /** One hosted app widget: the id handed out by [android.appwidget.AppWidgetHost] and its height. */
 @Immutable
 data class WidgetEntry(val id: Int, val heightDp: Int) {
@@ -57,8 +60,12 @@ data class UmbreonSettings(
     val openKeyboardInDrawer: Boolean = false,
     val drawerLayout: DrawerLayout = DrawerLayout.GRID,
     val showDrawerIndex: Boolean = true,
-    val searchHiddenApps: Boolean = false,
-    /** Hidden apps need the owner's fingerprint or PIN before they show anywhere. */
+    /**
+     * Whether apps hidden from the drawer only ([searchableHidden]) turn up in search. Off, no
+     * hidden app shows in search at all. Apps hidden from search too never show either way.
+     */
+    val searchHiddenApps: Boolean = true,
+    /** Apps hidden from search as well as the drawer need the owner's fingerprint or PIN first. */
     val lockHiddenApps: Boolean = false,
     /** Show Android 15's Private Space at the end of the drawer; off, only searching finds it. */
     val showPrivateSpace: Boolean = true,
@@ -101,13 +108,29 @@ data class UmbreonSettings(
     val showDate: Boolean = true,
     val clockFormat: ClockFormat = ClockFormat.SYSTEM,
     val favorites: List<String> = emptyList(),
+    /** Out of the drawer (and the dock). Unless also in [searchableHidden], out of search too. */
     val hidden: Set<String> = emptySet(),
+    /** The hidden apps that can still be found by name: hidden from the drawer only. */
+    val searchableHidden: Set<String> = emptySet(),
     val widgets: List<WidgetEntry> = emptyList(),
 ) {
     val favoriteKeys: List<AppKey> get() = favorites.mapNotNull(AppKey::deserialize)
 
     fun isFavorite(key: AppKey): Boolean = key.serialize() in favorites
     fun isHidden(key: AppKey): Boolean = key.serialize() in hidden
+
+    /** Hidden from search as well as the drawer: the apps the lock protects. */
+    fun isHiddenFromSearch(key: AppKey): Boolean = isHiddenFromSearch(key.serialize())
+    fun isHiddenFromSearch(id: String): Boolean = id in hidden && id !in searchableHidden
+
+    /** Whether search may list [key] right now. */
+    fun searchable(key: AppKey): Boolean {
+        val id = key.serialize()
+        return id !in hidden || (searchHiddenApps && id in searchableHidden)
+    }
+
+    /** The ids of apps hidden from search as well as the drawer. */
+    val hiddenFromSearch: Set<String> get() = if (searchableHidden.isEmpty()) hidden else hidden - searchableHidden
 
     /** The dock folder holding [key], if any. */
     fun folderOf(key: AppKey): String? {
@@ -123,6 +146,7 @@ data class UmbreonSettings(
      * import can never leave a folder that nothing shows but that still claims its apps.
      */
     fun withConsistentFolders(): UmbreonSettings {
+        if (!hidden.containsAll(searchableHidden)) return copy(searchableHidden = searchableHidden intersect hidden).withConsistentFolders()
         val kept = folders
             .filterKeys { Folder.dockId(it) in favorites }
             .mapValues { (_, folder) ->
@@ -262,12 +286,23 @@ class SettingsRepository(context: Context) {
         settings.copy(folders = settings.folders - folderId, favorites = settings.favorites - Folder.dockId(folderId))
     }
 
-    fun toggleHidden(key: AppKey) = update { settings ->
+    fun toggleHidden(key: AppKey) = setHidden(key, if (key.serialize() in state.value.hidden) HideLevel.NONE else HideLevel.EVERYWHERE)
+
+    /** Shows [key] again, hides it from the drawer only, or hides it from search too. */
+    fun setHidden(key: AppKey, level: HideLevel) = update { settings ->
         val id = key.serialize()
-        if (id in settings.hidden) {
-            settings.copy(hidden = settings.hidden - id)
-        } else {
-            settings.copy(hidden = settings.hidden + id, favorites = settings.favorites - id)
+        when (level) {
+            HideLevel.NONE -> settings.copy(hidden = settings.hidden - id, searchableHidden = settings.searchableHidden - id)
+            HideLevel.DRAWER -> settings.copy(
+                hidden = settings.hidden + id,
+                searchableHidden = settings.searchableHidden + id,
+                favorites = settings.favorites - id,
+            )
+            HideLevel.EVERYWHERE -> settings.copy(
+                hidden = settings.hidden + id,
+                searchableHidden = settings.searchableHidden - id,
+                favorites = settings.favorites - id,
+            )
         }
     }
 
@@ -302,6 +337,9 @@ class SettingsRepository(context: Context) {
 
     private fun read(): UmbreonSettings {
         val defaults = UmbreonSettings()
+        val hidden = prefs.getStringSet(KEY_HIDDEN, emptySet())?.toSet().orEmpty()
+        // Settings written before hiding had two levels have no per-app search set yet.
+        val migrated = prefs.contains(KEY_SEARCHABLE_HIDDEN)
         return UmbreonSettings(
             themeMode = prefs.readEnum(KEY_THEME, defaults.themeMode),
             dynamicColor = prefs.getBoolean(KEY_DYNAMIC_COLOR, defaults.dynamicColor),
@@ -314,7 +352,7 @@ class SettingsRepository(context: Context) {
             openKeyboardInDrawer = prefs.getBoolean(KEY_DRAWER_KEYBOARD, defaults.openKeyboardInDrawer),
             drawerLayout = prefs.readEnum(KEY_DRAWER_LAYOUT, defaults.drawerLayout),
             showDrawerIndex = prefs.getBoolean(KEY_DRAWER_INDEX, defaults.showDrawerIndex),
-            searchHiddenApps = prefs.getBoolean(KEY_SEARCH_HIDDEN, defaults.searchHiddenApps),
+            searchHiddenApps = if (migrated) prefs.getBoolean(KEY_SEARCH_HIDDEN, defaults.searchHiddenApps) else true,
             lockHiddenApps = prefs.getBoolean(KEY_LOCK_HIDDEN, defaults.lockHiddenApps),
             showPrivateSpace = prefs.getBoolean(KEY_SHOW_PRIVATE_SPACE, defaults.showPrivateSpace),
             enterAction = prefs.readEnum(KEY_ENTER_ACTION, defaults.enterAction),
@@ -347,7 +385,16 @@ class SettingsRepository(context: Context) {
             clockFormat = prefs.readEnum(KEY_CLOCK_FORMAT, defaults.clockFormat),
             favorites = prefs.getString(KEY_FAVORITES, null).orEmpty()
                 .split('\n').filter { it.isNotBlank() },
-            hidden = prefs.getStringSet(KEY_HIDDEN, emptySet())?.toSet().orEmpty(),
+            hidden = hidden,
+            searchableHidden = if (migrated) {
+                prefs.getStringSet(KEY_SEARCHABLE_HIDDEN, emptySet())?.toSet().orEmpty() intersect hidden
+            } else if (prefs.getBoolean(KEY_SEARCH_HIDDEN, false)) {
+                // Before hiding had two levels, one switch let every hidden app be searched for.
+                // Keep each app findable exactly as it was: all of them, or none.
+                hidden
+            } else {
+                emptySet()
+            },
             widgets = devicePrefs.getString(KEY_WIDGETS, null).orEmpty()
                 .split('\n').mapNotNull { WidgetEntry.deserialize(it) },
         )
@@ -398,6 +445,7 @@ class SettingsRepository(context: Context) {
             putString(KEY_CLOCK_FORMAT, settings.clockFormat.name)
             putString(KEY_FAVORITES, settings.favorites.joinToString("\n"))
             putStringSet(KEY_HIDDEN, settings.hidden)
+            putStringSet(KEY_SEARCHABLE_HIDDEN, settings.searchableHidden)
         }.apply()
 
         devicePrefs.edit()
@@ -452,11 +500,13 @@ class SettingsRepository(context: Context) {
         put("clockFormat", current.clockFormat.name)
         put("favorites", JSONArray(current.favorites))
         put("hidden", JSONArray(current.hidden.toList()))
+        put("searchableHidden", JSONArray(current.searchableHidden.toList()))
     }.toString(2)
 
     fun importJson(text: String): Boolean = runCatching {
         val json = migrate(JSONObject(text))
         update { settings ->
+            val (importedHidden, importedSearchable) = importHidden(json, settings)
             val dockColumns = json.optInt("dockColumns", settings.dockColumns)
                 .coerceIn(MIN_DOCK_COLUMNS, MAX_DOCK_COLUMNS)
             settings.copy(
@@ -471,7 +521,9 @@ class SettingsRepository(context: Context) {
                 openKeyboardInDrawer = json.optBoolean("openKeyboardInDrawer", settings.openKeyboardInDrawer),
                 drawerLayout = json.readEnum("drawerLayout", settings.drawerLayout),
                 showDrawerIndex = json.optBoolean("showDrawerIndex", settings.showDrawerIndex),
-                searchHiddenApps = json.optBoolean("searchHiddenApps", settings.searchHiddenApps),
+                // Files from before hiding had two levels carry only the old all-or-nothing switch.
+                searchHiddenApps = if (json.has("searchableHidden")) json.optBoolean("searchHiddenApps", settings.searchHiddenApps)
+                else if (json.has("hidden")) true else settings.searchHiddenApps,
                 // A backup file can turn the lock on but never off: switching it off takes the
                 // owner's fingerprint or PIN, and importing a file must not be a way around that.
                 lockHiddenApps = settings.lockHiddenApps || json.optBoolean("lockHiddenApps", false),
@@ -510,16 +562,31 @@ class SettingsRepository(context: Context) {
                 // nor a hand-edited file may restore more pins than the dock will show.
                 favorites = (json.optJSONArray("favorites")?.toStringList() ?: settings.favorites)
                     .take(dockColumns),
-                hidden = (json.optJSONArray("hidden")?.toStringList()?.toSet() ?: settings.hidden).let { imported ->
-                    // While hidden apps are locked, an import may hide more but never reveal any.
-                    if (settings.lockHiddenApps) imported + settings.hidden else imported
-                },
+                hidden = importedHidden,
+                searchableHidden = importedSearchable,
             )
         }
         true
     }.getOrDefault(false)
 
     internal companion object {
+        /**
+         * The hidden apps, and which of them search may find, that importing [json] over
+         * [settings] leaves. Files from before hiding had two levels carry one switch for all
+         * hidden apps instead of a per-app set. While hidden apps are locked, an import may hide
+         * more but never reveal any: an app hidden from search stays hidden from search.
+         */
+        fun importHidden(json: JSONObject, settings: UmbreonSettings): Pair<Set<String>, Set<String>> {
+            val fileHidden = json.optJSONArray("hidden")?.toStringList()?.toSet()
+            val fileSearchable = json.optJSONArray("searchableHidden")?.toStringList()?.toSet()
+                ?: fileHidden?.let { if (json.optBoolean("searchHiddenApps", false)) it else emptySet() }
+            val hidden = (fileHidden ?: settings.hidden).let { if (settings.lockHiddenApps) it + settings.hidden else it }
+            val searchable = (fileSearchable ?: settings.searchableHidden).let {
+                if (settings.lockHiddenApps) it - settings.hiddenFromSearch else it
+            }
+            return hidden to (searchable intersect hidden)
+        }
+
         /**
          * Version 1: the original export. Version 2 adds drawer, search, gesture, icon, badge and
          * folder settings under new keys, so a version-1 file simply leaves those at their current
@@ -583,6 +650,7 @@ class SettingsRepository(context: Context) {
         const val KEY_CLOCK_FORMAT = "clock_format"
         const val KEY_FAVORITES = "favorites"
         const val KEY_HIDDEN = "hidden"
+        const val KEY_SEARCHABLE_HIDDEN = "searchable_hidden"
         const val KEY_WIDGETS = "widgets"
         const val KEY_PENDING_WIDGET = "pending_widget"
         const val KEY_PENDING_PIN_WIDGET = "pending_pin_widget_id"

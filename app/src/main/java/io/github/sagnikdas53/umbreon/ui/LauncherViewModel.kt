@@ -8,6 +8,7 @@ import io.github.sagnikdas53.umbreon.UmbreonApp
 import io.github.sagnikdas53.umbreon.data.AppEntry
 import io.github.sagnikdas53.umbreon.data.AppKey
 import io.github.sagnikdas53.umbreon.data.AppSearch
+import io.github.sagnikdas53.umbreon.data.HideLevel
 import io.github.sagnikdas53.umbreon.data.LiveShortcut
 import io.github.sagnikdas53.umbreon.data.PinnedShortcut
 import io.github.sagnikdas53.umbreon.data.PinnedShortcuts
@@ -15,7 +16,6 @@ import io.github.sagnikdas53.umbreon.data.PrivateSpace
 import io.github.sagnikdas53.umbreon.data.DockItem
 import io.github.sagnikdas53.umbreon.data.Folder
 import io.github.sagnikdas53.umbreon.data.SeenStore
-import io.github.sagnikdas53.umbreon.system.AppLock
 import io.github.sagnikdas53.umbreon.system.Badges
 import io.github.sagnikdas53.umbreon.data.Calculator
 import io.github.sagnikdas53.umbreon.data.ContactsSearch
@@ -88,30 +88,20 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun setPrivateSpaceLocked(locked: Boolean) = umbreon.apps.setPrivateSpaceLocked(locked)
 
-    /** Whether search may show hidden apps right now: asked for, and unlocked if locked. */
-    private val searchShowsHidden: Flow<Boolean> =
-        combine(settings, AppLock.unlocked) { settings, unlocked ->
-            settings.searchHiddenApps && (!settings.lockHiddenApps || unlocked)
-        }.distinctUntilChanged()
-
-    /** Hidden apps would match search but are locked away; the drawer offers to unlock. */
-    val hiddenSearchLocked: StateFlow<Boolean> =
-        combine(settings, AppLock.unlocked) { settings, unlocked ->
-            settings.searchHiddenApps && settings.lockHiddenApps && settings.hidden.isNotEmpty() && !unlocked
-        }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
-
     /**
-     * What a typed search looks through: every app, less hidden ones unless they may show. Private
-     * Space apps are included while it is unlocked and absent from [allApps] while it is locked.
+     * What a typed search looks through: every app, less hidden ones, except those hidden from the
+     * drawer only while hidden apps are allowed in search. Apps hidden from search too never show,
+     * and search never hints that they exist. Private Space apps are included while it is unlocked
+     * and absent from [allApps] while it is locked.
      */
     private val searchPool: Flow<List<AppEntry>> =
-        combine(allApps, settings, searchShowsHidden) { all, settings, withHidden ->
-            if (withHidden || settings.hidden.isEmpty()) all else all.filterNot { settings.isHidden(it.key) }
+        combine(allApps, settings) { all, settings ->
+            if (settings.hidden.isEmpty()) all else all.filter { settings.searchable(it.key) }
         }
 
     val searchResults: StateFlow<List<AppEntry>> =
         combine(searchPool, drawerApps, _query) { pool, drawer, query ->
-            // Hidden apps stay out of the drawer, and out of search unless the person asked.
+            // Hidden apps stay out of the drawer; only those hidden from the drawer alone are searchable.
             if (query.isBlank()) drawer else AppSearch.rankPrepared(pool, query) { it.searchKey }
         }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -185,9 +175,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         combine(umbreon.apps.shortcutGeneration, settings.map { it.pinnedShortcuts }.distinctUntilChanged()) { _, pins ->
             PinnedShortcuts.load(umbreon, pins.mapNotNull(PinnedShortcut::deserialize))
         }.flowOn(Dispatchers.IO).combine(settings) { list, settings ->
-            // With the lock on, a shortcut pinned from a hidden app is as hidden as the app: it
-            // would otherwise be a way into it that skips the lock.
-            if (!settings.lockHiddenApps || settings.hidden.isEmpty()) list
+            // With the lock on, a shortcut pinned from an app hidden from search is as hidden as
+            // the app: it would otherwise be a way into it that skips the lock.
+            if (!settings.lockHiddenApps || settings.hiddenFromSearch.isEmpty()) list
             else list.filterNot { isProtected(it, settings) }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -199,11 +189,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val pin = shortcut.pin
         val activity = shortcut.info.activity
         if (activity != null) {
-            return settings.isHidden(AppKey(activity.packageName, activity.className, pin.userSerial))
+            return settings.isHiddenFromSearch(AppKey(activity.packageName, activity.className, pin.userSerial))
         }
         val prefix = "${pin.packageName}/"
         val suffix = "/${pin.userSerial}"
-        return settings.hidden.any { it.startsWith(prefix) && it.endsWith(suffix) }
+        return settings.hiddenFromSearch.any { it.startsWith(prefix) && it.endsWith(suffix) }
     }
 
     /** Shortcuts matching the current query, shown with the search extras. */
@@ -285,16 +275,20 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         settingsRepository.toggleHidden(entry.key)
     }
 
+    fun setHidden(entry: AppEntry, level: HideLevel) {
+        settingsRepository.setHidden(entry.key, level)
+    }
+
     fun update(transform: (UmbreonSettings) -> UmbreonSettings) {
         settingsRepository.update(transform)
     }
 
     private companion object {
         fun buildDock(apps: List<AppEntry>, settings: UmbreonSettings): List<DockItem> {
-            // With the lock on, hidden apps stay off the dock too, whatever a backup pinned there:
-            // the dock is outside the lock, and its long-press menu offers Unhide.
+            // With the lock on, apps hidden from search stay off the dock too, whatever a backup
+            // pinned there: the dock is outside the lock, and its long-press menu offers Unhide.
             val byKey = apps.asSequence()
-                .filterNot { settings.lockHiddenApps && settings.isHidden(it.key) }
+                .filterNot { settings.lockHiddenApps && settings.isHiddenFromSearch(it.key) }
                 .associateBy { it.key.serialize() }
             return settings.favorites.mapNotNull { id ->
                 val folderId = Folder.idOf(id)
