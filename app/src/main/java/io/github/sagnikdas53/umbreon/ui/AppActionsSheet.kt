@@ -44,6 +44,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.sagnikdas53.umbreon.R
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.IconButton
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -52,6 +54,7 @@ import io.github.sagnikdas53.umbreon.system.Badges
 import io.github.sagnikdas53.umbreon.data.AppEntry
 import io.github.sagnikdas53.umbreon.data.IconSpec
 import io.github.sagnikdas53.umbreon.data.LauncherActions
+import io.github.sagnikdas53.umbreon.data.HideLevel
 import io.github.sagnikdas53.umbreon.data.UmbreonSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -67,7 +70,7 @@ fun AppActionsSheet(
     iconSpec: IconSpec,
     onDismiss: () -> Unit,
     onToggleFavorite: () -> Unit,
-    onToggleHidden: () -> Unit,
+    onSetHidden: (HideLevel) -> Unit,
     onCustomize: () -> Unit = {},
     onAddToFolder: () -> Unit = {},
     onRemoveFromFolder: () -> Unit = {},
@@ -91,6 +94,7 @@ fun AppActionsSheet(
 
     val isFavorite = settings.isFavorite(entry.key)
     val isHidden = settings.isHidden(entry.key)
+    val hiddenFromSearch = settings.isHiddenFromSearch(entry.key)
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         // Scrolls, so notification previews and shortcuts can never push App info and
@@ -218,14 +222,23 @@ fun AppActionsSheet(
                     )
                 }
             }
-            SheetRow(
-                label = stringResource(if (isHidden) R.string.unhide_app else R.string.hide_app),
-                icon = Icons.Default.Lock,
-                onClick = {
-                    onToggleHidden()
-                    onDismiss()
-                },
-            )
+            // Two levels: out of the drawer but still found by name (say, a terminal), or out of
+            // search too (say, a banking app), which is what the lock protects.
+            fun hide(level: HideLevel) {
+                onSetHidden(level)
+                onDismiss()
+            }
+            if (!isHidden) {
+                SheetRow(label = stringResource(R.string.hide_app), icon = Icons.Default.Close, onClick = { hide(HideLevel.DRAWER) })
+                SheetRow(label = "Hide from drawer and search", icon = Icons.Default.Lock, onClick = { hide(HideLevel.EVERYWHERE) })
+            } else {
+                SheetRow(label = stringResource(R.string.unhide_app), icon = Icons.Default.Check, onClick = { hide(HideLevel.NONE) })
+                if (hiddenFromSearch) {
+                    SheetRow(label = "Let search find it", icon = Icons.Default.Search, onClick = { hide(HideLevel.DRAWER) })
+                } else {
+                    SheetRow(label = "Hide from search too", icon = Icons.Default.Lock, onClick = { hide(HideLevel.EVERYWHERE) })
+                }
+            }
             SheetRow(
                 label = "Change name or icon",
                 icon = Icons.Default.Edit,

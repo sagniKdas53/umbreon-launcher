@@ -48,6 +48,20 @@ object AppSearch {
     fun score(label: String, query: String, packageName: String = ""): Int =
         score(Prepared(label, packageName), query)
 
+    /**
+     * Whether [prepared] matches [rawQuery] by the start of its name or of one of its words, the
+     * matches strong enough to put an app above settings pages and contacts. Initials, substrings
+     * and loose matches are not. A single letter is too little to go on.
+     */
+    fun isStrongMatch(prepared: Prepared?, rawQuery: String): Boolean {
+        if (prepared == null) return false
+        val query = normalize(rawQuery)
+        return query.length >= 2 && score(prepared, query) >= STRONG_MATCH
+    }
+
+    /** The lowest word-prefix score: [score] takes at most 500 off 8,000 for a longer name. */
+    private const val STRONG_MATCH = 7_500
+
     fun score(prepared: Prepared, query: String): Int {
         if (query.isEmpty()) return 0
         val target = prepared.normalized

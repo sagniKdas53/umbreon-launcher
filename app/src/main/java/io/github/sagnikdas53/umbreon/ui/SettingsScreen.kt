@@ -1,5 +1,14 @@
 package io.github.sagnikdas53.umbreon.ui
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.Alignment
+import io.github.sagnikdas53.umbreon.data.HideLevel
 import androidx.compose.runtime.LaunchedEffect
 import io.github.sagnikdas53.umbreon.system.AppLock
 import android.Manifest
@@ -130,7 +139,8 @@ fun SettingsScreen(
 
                 SettingsPage.HiddenApps -> HiddenAppsList(
                     hiddenApps = hiddenApps,
-                    onUnhide = viewModel::toggleHidden,
+                    settings = settings,
+                    onSetHidden = viewModel::setHidden,
                 )
 
                 SettingsPage.Gestures -> {
@@ -453,7 +463,7 @@ private fun SettingsList(
             val context = LocalContext.current
             SwitchRow(
                 title = "Lock hidden apps",
-                subtitle = "Ask for your fingerprint or screen-lock PIN before showing them",
+                subtitle = "Ask for your fingerprint or screen-lock PIN before showing apps hidden from search",
                 checked = settings.lockHiddenApps,
                 onCheckedChange = { value ->
                     when {
@@ -554,8 +564,12 @@ private fun SettingsList(
         item { SectionHeader("Search") }
         item {
             SwitchRow(
-                title = "Include hidden apps",
-                subtitle = "Hidden apps stay out of the drawer but can still be found by name",
+                title = "Hidden apps in search",
+                subtitle = if (settings.searchHiddenApps) {
+                    "Apps hidden from the drawer only can be found by name. Apps hidden from search never show."
+                } else {
+                    "No hidden app shows in search"
+                },
                 checked = settings.searchHiddenApps,
                 onCheckedChange = { value -> viewModel.update { it.copy(searchHiddenApps = value) } },
             )
@@ -700,7 +714,8 @@ private fun SettingsList(
 @Composable
 private fun HiddenAppsList(
     hiddenApps: List<AppEntry>,
-    onUnhide: (AppEntry) -> Unit,
+    settings: UmbreonSettings,
+    onSetHidden: (AppEntry, HideLevel) -> Unit,
 ) {
     if (hiddenApps.isEmpty()) {
         Text(
@@ -712,17 +727,51 @@ private fun HiddenAppsList(
         return
     }
 
+    val context = LocalContext.current
+    val view = LocalView.current
     LazyColumn(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
         items(items = hiddenApps, key = { it.key.serialize() }) { entry ->
-            NavigationRow(
-                title = entry.label,
-                subtitle = entry.packageName,
-                onClick = { onUnhide(entry) },
-            )
+            val fromSearch = settings.isHiddenFromSearch(entry.key)
+            var menu by remember { mutableStateOf(false) }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    // Apps hidden from search too are opened from here.
+                    .clickable { LauncherActions.launch(context, entry, null, view) }
+                    .padding(start = 24.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(entry.label, style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        text = if (fromSearch) "Hidden from drawer and search" else "Hidden from drawer, found by search",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Box {
+                    IconButton(onClick = { menu = true }) {
+                        Icon(Icons.Default.MoreVert, contentDescription = "Options for ${entry.label}")
+                    }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Show in drawer") },
+                            onClick = { menu = false; onSetHidden(entry, HideLevel.NONE) },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(if (fromSearch) "Let search find it" else "Hide from search too") },
+                            onClick = {
+                                menu = false
+                                onSetHidden(entry, if (fromSearch) HideLevel.DRAWER else HideLevel.EVERYWHERE)
+                            },
+                        )
+                    }
+                }
+            }
         }
         item {
             Text(
-                text = "Tap an app to show it in the drawer again.",
+                text = "Tap an app to open it. Use its menu to show it in the drawer again or change whether search finds it.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(24.dp),
