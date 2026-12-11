@@ -16,14 +16,36 @@ name: Release
 #                             only. Delete the secret once the package shows as Registered.
 #
 # The job refuses to publish an unsigned APK.
+#
+# Google Play (optional, see docs/play-store.md). The same run also builds a signed App Bundle
+# (.aab). When this secret is set, a tag push uploads that bundle to Play:
+#
+#   PLAY_SERVICE_ACCOUNT_JSON  the JSON key of a Google Cloud service account that has release
+#                              access to Umbreon in Play Console
+#
+# and these optional repository *variables* (Settings > Secrets and variables > Variables):
+#
+#   PLAY_TRACK           internal (default), alpha (closed testing), beta (open testing), production
+#   PLAY_RELEASE_STATUS  completed (default) or draft. Use draft until the app's first release has
+#                        gone out in Play Console; Play refuses anything else for a draft app.
+#
+# Without the secret the Play step is skipped and everything else works as before. "What's new"
+# text for Play comes from .github/play/whatsnew/whatsnew-en-US (500 characters at most).
 
 on:
   push:
     tags: ["v*"]
   # Run by hand from the Actions tab to build the same signed APK without publishing a release.
   # It is attached to the run as an artifact, e.g. to upload to the Android Developer Console
-  # when proving ownership of the signing key.
+  # when proving ownership of the signing key. The signed .aab is attached too, for the first
+  # upload to Play Console, which has to be done by hand.
   workflow_dispatch:
+    inputs:
+      play_track:
+        description: "Also upload to this Google Play track (needs PLAY_SERVICE_ACCOUNT_JSON)"
+        type: choice
+        default: none
+        options: [none, internal, alpha, beta, production]
 
 permissions:
   contents: write
@@ -34,9 +56,14 @@ concurrency:
 
 jobs:
   release:
-    name: Build and publish signed APK
+    name: Build and publish signed APK and bundle
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      # Secrets cannot be tested in `if:` directly; this only says whether one is set.
+      HAS_PLAY_KEY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON != '' }}
+      PLAY_TRACK: ${{ github.event_name == 'workflow_dispatch' && inputs.play_track || vars.PLAY_TRACK || 'internal' }}
+      PLAY_RELEASE_STATUS: ${{ vars.PLAY_RELEASE_STATUS || 'completed' }}
 
     steps:
       - uses: actions/checkout@v7
@@ -83,8 +110,8 @@ jobs:
       - name: Unit tests
         run: ./gradlew testDebugUnitTest --stacktrace
 
-      - name: Assemble release
-        run: ./gradlew assembleRelease verifyNoNetworkPermission --stacktrace
+      - name: Assemble release APK and bundle
+        run: ./gradlew assembleRelease bundleRelease verifyNoNetworkPermission --stacktrace
         env:
           UMBREON_STORE_PASSWORD: ${{ secrets.UMBREON_STORE_PASSWORD }}
           UMBREON_KEY_ALIAS: ${{ secrets.UMBREON_KEY_ALIAS }}
@@ -122,6 +149,18 @@ jobs:
           cat "$out.sha256"
           echo "APK=$out" >> "$GITHUB_ENV"
 
+      - name: Verify the bundle
+        run: |
+          aab=app/build/outputs/bundle/release/app-release.aab
+          test -f "$aab" || { echo "::error::Release bundle not found"; ls app/build/outputs/bundle/release; exit 1; }
+          # Bundles are signed with a JAR signature; refuse an unsigned one, Play would too.
+          jarsigner -verify "$aab" | tee "$RUNNER_TEMP/aab-verify.txt" | tail -3
+          grep -q "jar verified" "$RUNNER_TEMP/aab-verify.txt" || { echo "::error::Bundle is not signed"; exit 1; }
+          out="umbreon-$VERSION.aab"
+          cp "$aab" "$out"
+          sha256sum "$out" | tee "$out.sha256"
+          echo "AAB=$out" >> "$GITHUB_ENV"
+
       - name: Attach the APK to this run (manual runs only)
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v7
@@ -130,6 +169,8 @@ jobs:
           path: |
             ${{ env.APK }}
             ${{ env.APK }}.sha256
+            ${{ env.AAB }}
+            ${{ env.AAB }}.sha256
           retention-days: 7
 
       - name: Publish the GitHub release
@@ -148,6 +189,29 @@ jobs:
               --notes-file .github/release-notes.md \
               --verify-tag
           fi
+
+      # After the GitHub release, so a Play hiccup never holds back the APK. Runs on a tag push, or
+      # on a manual run with a track picked. Play rejects a versionCode it has already seen, so bump
+      # versionCode in app/build.gradle.kts with every release.
+      - name: Upload to Google Play
+        if: >-
+          env.HAS_PLAY_KEY == 'true' &&
+          (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.play_track != 'none'))
+        # v1.1.5, pinned by commit because this step holds the Play key.
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: io.github.sagnikdas53.umbreon
+          releaseFiles: ${{ env.AAB }}
+          releaseName: ${{ env.VERSION }}
+          track: ${{ env.PLAY_TRACK }}
+          status: ${{ env.PLAY_RELEASE_STATUS }}
+          whatsNewDirectory: .github/play/whatsnew
+          mappingFile: app/build/outputs/mapping/release/mapping.txt
+
+      - name: Note a skipped Play upload
+        if: env.HAS_PLAY_KEY != 'true' && github.event_name == 'push'
+        run: echo "::notice::PLAY_SERVICE_ACCOUNT_JSON is not set, so nothing was uploaded to Google Play."
 
       - name: Remove the signing key
         if: always()
