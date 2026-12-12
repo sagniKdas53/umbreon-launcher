@@ -43,6 +43,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.sagnikdas53.umbreon.data.AppEntry
 import io.github.sagnikdas53.umbreon.data.AppKey
 import io.github.sagnikdas53.umbreon.data.CustomIcons
+import io.github.sagnikdas53.umbreon.data.ImageBackup
 import io.github.sagnikdas53.umbreon.data.LiveShortcut
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
@@ -235,6 +236,42 @@ fun LauncherRoot(
             // Parsing and applying are cheap and touch the settings flow, so they stay here.
             val ok = text != null && viewModel.settingsRepository.importJson(text)
             Toast.makeText(context, if (ok) "Settings restored" else "Could not read that file", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    // Icons made from pictures go in a zip of their own, apart from the JSON.
+    val exportImages = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val stream = checkNotNull(context.contentResolver.openOutputStream(uri))
+                    stream.use { ImageBackup.export(context, settings.iconOverrides.values, it) }
+                }.getOrNull()
+            }
+            val message = when {
+                result == null -> "Export failed"
+                result.icons == 0 -> "Exported, but no icons are made from pictures yet"
+                else -> "Exported ${result.icons} icon${if (result.icons == 1) "" else "s"}"
+            }
+            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+        }
+    }
+    val importImages = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openInputStream(uri)?.use { ImageBackup.import(context, it) }
+                }.getOrNull()
+            }
+            // Icons that were drawn before their pictures arrived are drawn again.
+            if (result != null) (context.applicationContext as UmbreonApp).icons.onTrimMemory(android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE)
+            val message = when {
+                result == null -> "That is not an Umbreon images zip"
+                else -> "Restored ${result.icons} icon${if (result.icons == 1) "" else "s"}"
+            }
+            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
         }
     }
 
@@ -583,6 +620,8 @@ fun LauncherRoot(
                     importSettings.launch(arrayOf("application/json", "text/plain", "*/*"))
                 },
                 onChooseBackupFolder = { chooseBackupFolder.launch(null) },
+                onExportImages = { exportImages.launch("umbreon-images.zip") },
+                onImportImages = { importImages.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) },
                 startPage = settingsStartPage,
                 onClose = {
                     showSettings = false

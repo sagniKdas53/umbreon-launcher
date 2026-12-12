@@ -8,7 +8,6 @@ import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.media.ExifInterface
 import android.net.Uri
-import android.util.Base64
 import java.io.File
 import java.util.UUID
 
@@ -25,7 +24,7 @@ object CustomIcons {
     private const val SIZE_PX = 256
     private val NAME = Regex("[0-9a-f-]{36}\\.png")
     /** A 256 px PNG is far smaller than this; anything bigger was not written by Umbreon. */
-    private const val MAX_BACKUP_CHARS = 1_000_000
+    const val MAX_ICON_BYTES = 1_000_000
     private const val PRUNE_GRACE_MS = 60 * 60 * 1000L
 
     fun isCustom(override: String?): Boolean = override?.startsWith(PREFIX) == true
@@ -83,20 +82,19 @@ object CustomIcons {
         return BitmapDrawable(context.resources, bitmap)
     }
 
-    /** The stored pictures that [overrides] use, as file name to Base64 PNG, for a backup file. */
-    fun export(context: Context, overrides: Collection<String>): Map<String, String> =
+    /** The stored pictures that [overrides] use, as file name to file, for the images zip. */
+    fun filesInUse(context: Context, overrides: Collection<String>): Map<String, File> =
         overrides.filter(::isCustom).distinct().mapNotNull { override ->
             val file = file(context, override)?.takeIf { it.isFile } ?: return@mapNotNull null
-            override.removePrefix(PREFIX) to Base64.encodeToString(file.readBytes(), Base64.NO_WRAP)
+            override.removePrefix(PREFIX) to file
         }.toMap()
 
     /**
-     * Writes a picture from a backup file back to storage. Only names this class makes and data
-     * that really is a picture are accepted, so a hand-edited file cannot drop anything else here.
+     * Writes a picture from the images zip back to storage. Only names this class makes and data
+     * that really is a small picture are accepted, so an edited zip cannot drop anything else here.
      */
-    fun restore(context: Context, name: String, base64: String): Boolean = runCatching {
-        if (!NAME.matches(name) || base64.length > MAX_BACKUP_CHARS) return false
-        val bytes = Base64.decode(base64, Base64.DEFAULT)
+    fun restore(context: Context, name: String, bytes: ByteArray): Boolean = runCatching {
+        if (!NAME.matches(name) || bytes.size > MAX_ICON_BYTES) return false
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         if (bounds.outWidth !in 1..SIZE_PX || bounds.outHeight !in 1..SIZE_PX) return false
