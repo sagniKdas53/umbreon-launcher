@@ -124,18 +124,22 @@ fun LauncherRoot(
     // The photo picker lives here, not in the customise dialog: leaving for the picker can relock
     // hidden apps, which closes that dialog, and the chosen picture must not be lost with it. The
     // app it is for is kept as a saved key, so it also survives Android recreating the activity.
-    // Cancel clears it, so a picture still being read after Cancel is dropped.
+    // Cancel clears it, so a picture still being read after Cancel is dropped. Each pick also
+    // gets a number, so a slow read of an earlier pick never overrides a later one.
     var pickingPictureFor by rememberSaveable { mutableStateOf<String?>(null) }
+    var pickRequest by rememberSaveable { mutableIntStateOf(0) }
     var pickedPicture by remember { mutableStateOf<Pair<String, String>?>(null) }
     val pickPicture = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         val key = pickingPictureFor ?: return@rememberLauncherForActivityResult
+        val request = pickRequest
         if (uri == null) {
             pickingPictureFor = null
             return@rememberLauncherForActivityResult
         }
         scope.launch {
             val saved = withContext(Dispatchers.IO) { CustomIcons.save(context, uri) }
-            if (pickingPictureFor != key) return@launch // cancelled while the picture was read
+            // Cancelled, or another pick started, while the picture was read.
+            if (pickingPictureFor != key || pickRequest != request) return@launch
             pickingPictureFor = null
             when {
                 saved == null -> Toast.makeText(context, "Could not read that picture", Toast.LENGTH_SHORT).show()
@@ -725,6 +729,7 @@ fun LauncherRoot(
             pickedPicture = pickedPicture?.takeIf { it.first == entry.key.serialize() }?.second,
             onPickPicture = {
                 pickingPictureFor = entry.key.serialize()
+                pickRequest++
                 pickPicture.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
             },
         )
