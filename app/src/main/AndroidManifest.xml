@@ -41,6 +41,8 @@
          Without it, Android 9+ drops the request silently. Normal permission, no dialog; Umbreon
          cannot remove anything itself, the person still confirms in the system prompt. -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+    <!-- "Choose wallpaper" in settings sets the picture you pick. A normal permission: no prompt. -->
+    <uses-permission android:name="android.permission.SET_WALLPAPER" />
 
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <!-- CALL_PHONE would otherwise imply a phone radio; tablets without one still install. -->
