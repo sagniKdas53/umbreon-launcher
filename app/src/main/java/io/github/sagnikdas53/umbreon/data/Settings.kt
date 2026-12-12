@@ -401,9 +401,10 @@ class SettingsRepository(context: Context) {
             hidden = hidden,
             searchableHidden = if (migrated) {
                 prefs.getStringSet(KEY_SEARCHABLE_HIDDEN, emptySet())?.toSet().orEmpty() intersect hidden
-            } else if (prefs.getBoolean(KEY_SEARCH_HIDDEN, false)) {
+            } else if (prefs.getBoolean(KEY_SEARCH_HIDDEN, false) && !prefs.getBoolean(KEY_LOCK_HIDDEN, false)) {
                 // Before hiding had two levels, one switch let every hidden app be searched for.
-                // Keep each app findable exactly as it was: all of them, or none.
+                // Keep each app findable exactly as it was: all of them, or none. If the lock was on,
+                // search only showed them after unlocking, so they stay at the protected level.
                 hidden
             } else {
                 emptySet()
