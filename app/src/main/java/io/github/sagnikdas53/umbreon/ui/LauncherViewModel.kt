@@ -267,8 +267,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             settings.copy(iconOverrides = if (value == null) settings.iconOverrides - id else settings.iconOverrides + (id to value))
         }
         // Pictures that no app uses any more, including ones picked and then cancelled.
-        val inUse = settings.value.iconOverrides.values.toList()
-        viewModelScope.launch(Dispatchers.IO) { CustomIcons.prune(getApplication(), inUse) }
+        viewModelScope.launch(Dispatchers.IO) { CustomIcons.prune(getApplication()) { settings.value.iconOverrides.values } }
     }
 
     fun setQuery(value: String) {

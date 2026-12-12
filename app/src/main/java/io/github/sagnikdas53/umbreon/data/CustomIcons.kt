@@ -26,6 +26,7 @@ object CustomIcons {
     private val NAME = Regex("[0-9a-f-]{36}\\.png")
     /** A 256 px PNG is far smaller than this; anything bigger was not written by Umbreon. */
     private const val MAX_BACKUP_CHARS = 1_000_000
+    private const val PRUNE_GRACE_MS = 60 * 60 * 1000L
 
     fun isCustom(override: String?): Boolean = override?.startsWith(PREFIX) == true
 
@@ -60,7 +61,7 @@ object CustomIcons {
         val scaled = Bitmap.createScaledBitmap(square, SIZE_PX, SIZE_PX, true)
         val dir = File(context.filesDir, DIR).apply { mkdirs() }
         val name = UUID.randomUUID().toString() + ".png"
-        File(dir, name).outputStream().use { scaled.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        synchronized(this) { File(dir, name).outputStream().use { scaled.compress(Bitmap.CompressFormat.PNG, 100, it) } }
         PREFIX + name
     }.getOrNull()
 
@@ -100,13 +101,20 @@ object CustomIcons {
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         if (bounds.outWidth !in 1..SIZE_PX || bounds.outHeight !in 1..SIZE_PX) return false
         val dir = File(context.filesDir, DIR).apply { mkdirs() }
-        File(dir, name).writeBytes(bytes)
+        synchronized(this) { File(dir, name).writeBytes(bytes) }
         true
     }.getOrDefault(false)
 
-    /** Deletes stored pictures no app uses any more. */
-    fun prune(context: Context, inUse: Collection<String>) {
-        val keep = inUse.filter(::isCustom).map { it.removePrefix(PREFIX) }.toSet()
-        File(context.filesDir, DIR).listFiles()?.forEach { if (it.name !in keep) it.delete() }
+    /**
+     * Deletes stored pictures no app uses any more. [inUse] is read when the files are checked, not
+     * before, and pictures younger than an hour are left alone: one may be waiting in an open
+     * customise dialog or have just been restored, with settings not yet pointing at it.
+     */
+    fun prune(context: Context, inUse: () -> Collection<String>) = synchronized(this) {
+        val keep = inUse().filter(::isCustom).map { it.removePrefix(PREFIX) }.toSet()
+        val cutoff = System.currentTimeMillis() - PRUNE_GRACE_MS
+        File(context.filesDir, DIR).listFiles()?.forEach {
+            if (it.name !in keep && it.lastModified() < cutoff) it.delete()
+        }
     }
 }
