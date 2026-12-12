@@ -1,5 +1,8 @@
 package io.github.sagnikdas53.umbreon.data
 
+import io.github.sagnikdas53.umbreon.R
+import io.github.sagnikdas53.umbreon.UmbreonApp
+
 import android.app.ActivityOptions
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
@@ -26,7 +29,7 @@ object LauncherActions {
 
     fun launch(context: Context, entry: AppEntry, bounds: Rect?, source: View? = null) {
         val launcherApps = context.getSystemService(LauncherApps::class.java)
-        val options = openAnimation(source, bounds)
+        val options = openAnimation(context, source, bounds)
         val started = launcherApps != null && runCatching {
             launcherApps.startMainActivity(entry.componentName, entry.user, bounds, options)
             true
@@ -122,7 +125,7 @@ object LauncherActions {
     fun startShortcut(context: Context, shortcut: ShortcutInfo, bounds: Rect?, source: View? = null) {
         val launcherApps = context.getSystemService(LauncherApps::class.java) ?: return
         runCatching {
-            launcherApps.startShortcut(shortcut, bounds, openAnimation(source, bounds))
+            launcherApps.startShortcut(shortcut, bounds, openAnimation(context, source, bounds))
         }.onFailure { toast(context, "Could not open that shortcut") }
     }
 
@@ -200,10 +203,21 @@ object LauncherActions {
     }
 
     /**
-     * Zooms the opening app out of the icon the user tapped. Without a source view the platform
-     * still gets [Rect] source bounds, which Android 12+ uses to place the splash-screen icon.
+     * The animation the "App animations" setting asks for. SYSTEM zooms the opening app out of the
+     * icon the user tapped; without a source view the platform still gets [Rect] source bounds,
+     * which Android 12+ uses to place the splash-screen icon.
      */
-    private fun openAnimation(source: View?, bounds: Rect?): Bundle? {
+    private fun openAnimation(context: Context, source: View?, bounds: Rect?): Bundle? {
+        val transition = (context.applicationContext as? UmbreonApp)?.settings?.current?.appTransition
+        when (transition) {
+            AppTransition.FADE -> return runCatching {
+                ActivityOptions.makeCustomAnimation(context, R.anim.umbreon_fade_in, R.anim.umbreon_hold).toBundle()
+            }.getOrNull()
+            AppTransition.NONE -> return runCatching {
+                ActivityOptions.makeCustomAnimation(context, R.anim.umbreon_none, R.anim.umbreon_none).toBundle()
+            }.getOrNull()
+            else -> Unit
+        }
         if (source == null || bounds == null || !source.isAttachedToWindow) return null
         val location = IntArray(2)
         source.getLocationOnScreen(location)
