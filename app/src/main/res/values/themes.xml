@@ -22,4 +22,54 @@
         <item name="android:backgroundDimEnabled">true</item>
         <item name="android:windowAnimationStyle">@android:style/Animation.Dialog</item>
     </style>
+
+    <!--
+      Window animations for the "App animations" setting. Applied at runtime with
+      Window.setWindowAnimations, so the home window fades (or cuts) instead of using the
+      device's slide when an app opens or closes over it.
+    -->
+    <style name="Animation.Umbreon.Fade" parent="@android:style/Animation.Activity">
+        <item name="android:activityOpenEnterAnimation">@anim/umbreon_fade_in</item>
+        <item name="android:activityOpenExitAnimation">@anim/umbreon_fade_out</item>
+        <item name="android:activityCloseEnterAnimation">@anim/umbreon_fade_in</item>
+        <item name="android:activityCloseExitAnimation">@anim/umbreon_fade_out</item>
+        <item name="android:taskOpenEnterAnimation">@anim/umbreon_fade_in</item>
+        <item name="android:taskOpenExitAnimation">@anim/umbreon_fade_out</item>
+        <item name="android:taskCloseEnterAnimation">@anim/umbreon_fade_in</item>
+        <item name="android:taskCloseExitAnimation">@anim/umbreon_fade_out</item>
+        <item name="android:taskToFrontEnterAnimation">@anim/umbreon_fade_in</item>
+        <item name="android:taskToFrontExitAnimation">@anim/umbreon_fade_out</item>
+        <item name="android:taskToBackEnterAnimation">@anim/umbreon_fade_in</item>
+        <item name="android:taskToBackExitAnimation">@anim/umbreon_fade_out</item>
+        <item name="android:wallpaperOpenEnterAnimation">@anim/umbreon_fade_in</item>
+        <item name="android:wallpaperOpenExitAnimation">@anim/umbreon_fade_out</item>
+        <item name="android:wallpaperCloseEnterAnimation">@anim/umbreon_fade_in</item>
+        <item name="android:wallpaperCloseExitAnimation">@anim/umbreon_fade_out</item>
+        <item name="android:wallpaperIntraOpenEnterAnimation">@anim/umbreon_fade_in</item>
+        <item name="android:wallpaperIntraOpenExitAnimation">@anim/umbreon_fade_out</item>
+        <item name="android:wallpaperIntraCloseEnterAnimation">@anim/umbreon_fade_in</item>
+        <item name="android:wallpaperIntraCloseExitAnimation">@anim/umbreon_fade_out</item>
+    </style>
+    <style name="Animation.Umbreon.None" parent="@android:style/Animation.Activity">
+        <item name="android:activityOpenEnterAnimation">@anim/umbreon_none</item>
+        <item name="android:activityOpenExitAnimation">@anim/umbreon_none</item>
+        <item name="android:activityCloseEnterAnimation">@anim/umbreon_none</item>
+        <item name="android:activityCloseExitAnimation">@anim/umbreon_none</item>
+        <item name="android:taskOpenEnterAnimation">@anim/umbreon_none</item>
+        <item name="android:taskOpenExitAnimation">@anim/umbreon_none</item>
+        <item name="android:taskCloseEnterAnimation">@anim/umbreon_none</item>
+        <item name="android:taskCloseExitAnimation">@anim/umbreon_none</item>
+        <item name="android:taskToFrontEnterAnimation">@anim/umbreon_none</item>
+        <item name="android:taskToFrontExitAnimation">@anim/umbreon_none</item>
+        <item name="android:taskToBackEnterAnimation">@anim/umbreon_none</item>
+        <item name="android:taskToBackExitAnimation">@anim/umbreon_none</item>
+        <item name="android:wallpaperOpenEnterAnimation">@anim/umbreon_none</item>
+        <item name="android:wallpaperOpenExitAnimation">@anim/umbreon_none</item>
+        <item name="android:wallpaperCloseEnterAnimation">@anim/umbreon_none</item>
+        <item name="android:wallpaperCloseExitAnimation">@anim/umbreon_none</item>
+        <item name="android:wallpaperIntraOpenEnterAnimation">@anim/umbreon_none</item>
+        <item name="android:wallpaperIntraOpenExitAnimation">@anim/umbreon_none</item>
+        <item name="android:wallpaperIntraCloseEnterAnimation">@anim/umbreon_none</item>
+        <item name="android:wallpaperIntraCloseExitAnimation">@anim/umbreon_none</item>
+    </style>
 </resources>

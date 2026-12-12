@@ -75,8 +75,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -678,14 +676,14 @@ private fun AppListRow(
     onClick: (AndroidRect) -> Unit,
     onLongClick: (AndroidRect) -> Unit,
 ) {
-    var bounds by remember { mutableStateOf(AndroidRect()) }
+    val bounds = rememberBounds()
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .onGloballyPositioned { bounds = it.boundsInWindow().toAndroidRect() }
-            .combinedClickable(onClick = { onClick(bounds) }, onLongClick = { onLongClick(bounds) })
+            .trackBounds(bounds)
+            .combinedClickable(onClick = { onClick(bounds.rect()) }, onLongClick = { onLongClick(bounds.rect()) })
             .padding(horizontal = 8.dp, vertical = 6.dp),
     ) {
         BadgedIcon(entry, spec, iconSizeDp)
@@ -699,7 +697,6 @@ private fun AppListRow(
     }
 }
 
-private fun Rect.toAndroidRect() = AndroidRect(left.toInt(), top.toInt(), right.toInt(), bottom.toInt())
 
 /** Letters for the fast-scroll index and the first app position under each. */
 internal class DrawerIndex(val letters: List<Char>, val positions: Map<Char, Int>) {

@@ -28,6 +28,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -100,6 +102,29 @@ fun BadgedIcon(entry: AppEntry, spec: IconSpec, iconSizeDp: Int) {
     }
 }
 
+/**
+ * Where a tile is on screen, worked out only when it is tapped.
+ *
+ * Tiles used to copy their bounds into state from onGloballyPositioned, which runs for every
+ * visible tile on every frame the drawer moves. Keeping the coordinates and asking them on demand
+ * costs nothing while the drawer is being dragged.
+ */
+class BoundsHolder {
+    internal var coordinates: LayoutCoordinates? = null
+
+    fun rect(): AndroidRect {
+        val c = coordinates?.takeIf { it.isAttached } ?: return AndroidRect()
+        val r = c.boundsInWindow()
+        return AndroidRect(r.left.toInt(), r.top.toInt(), r.right.toInt(), r.bottom.toInt())
+    }
+}
+
+@Composable
+fun rememberBounds(): BoundsHolder = remember { BoundsHolder() }
+
+/** onPlaced, unlike onGloballyPositioned, does not run when only an ancestor moves. */
+fun Modifier.trackBounds(holder: BoundsHolder): Modifier = onPlaced { holder.coordinates = it }
+
 /** An icon with an optional label, reporting its on-screen bounds so app opens can animate. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -114,24 +139,16 @@ fun AppTile(
     labelColor: Color = LocalContentColor.current,
     labelShadow: Boolean = false,
 ) {
-    var bounds by remember { mutableStateOf(AndroidRect()) }
+    val bounds = rememberBounds()
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
         modifier = modifier
-            .onGloballyPositioned { coordinates ->
-                val rect = coordinates.boundsInWindow()
-                bounds = AndroidRect(
-                    rect.left.toInt(),
-                    rect.top.toInt(),
-                    rect.right.toInt(),
-                    rect.bottom.toInt(),
-                )
-            }
+            .trackBounds(bounds)
             .combinedClickable(
-                onClick = { onClick(bounds) },
-                onLongClick = { onLongClick(bounds) },
+                onClick = { onClick(bounds.rect()) },
+                onLongClick = { onLongClick(bounds.rect()) },
             )
             .padding(vertical = 6.dp, horizontal = 2.dp),
     ) {

@@ -17,6 +17,12 @@ enum class IconShape { SYSTEM, CIRCLE, ROUNDED, SQUARE }
 
 enum class ClockFormat { SYSTEM, H12, H24 }
 
+/**
+ * How apps open from home and how home comes back: the device's own animation (a zoom from the
+ * icon on open, usually a slide back), a quick fade, or an instant cut.
+ */
+enum class AppTransition { SYSTEM, FADE, NONE }
+
 /** Where the home screen's search bar sits: above the clock, or just above the dock. */
 enum class SearchBarPosition { TOP, BOTTOM }
 
@@ -103,6 +109,7 @@ data class UmbreonSettings(
     val searchBarPosition: SearchBarPosition = SearchBarPosition.BOTTOM,
     val dockBackgroundAlpha: Int = 0,
     val markNewApps: Boolean = true,
+    val appTransition: AppTransition = AppTransition.FADE,
     /** Shortcuts other apps pinned to Umbreon, as [PinnedShortcut.serialize] strings. */
     val pinnedShortcuts: List<String> = emptyList(),
     val showDock: Boolean = true,
@@ -380,6 +387,7 @@ class SettingsRepository(context: Context) {
             searchBarPosition = prefs.readEnum(KEY_SEARCH_BAR_POSITION, defaults.searchBarPosition),
             dockBackgroundAlpha = prefs.getInt(KEY_DOCK_ALPHA, defaults.dockBackgroundAlpha).coerceIn(0, 100),
             markNewApps = prefs.getBoolean(KEY_MARK_NEW, defaults.markNewApps),
+            appTransition = prefs.readEnum(KEY_APP_TRANSITION, defaults.appTransition),
             pinnedShortcuts = prefs.getString(KEY_PINNED_SHORTCUTS, null).orEmpty().split('\n').filter { it.isNotBlank() },
             showDock = prefs.getBoolean(KEY_SHOW_DOCK, defaults.showDock),
             dockColumns = prefs.getInt(KEY_DOCK_COLUMNS, defaults.dockColumns)
@@ -443,6 +451,7 @@ class SettingsRepository(context: Context) {
             putString(KEY_SEARCH_BAR_POSITION, settings.searchBarPosition.name)
             putInt(KEY_DOCK_ALPHA, settings.dockBackgroundAlpha)
             putBoolean(KEY_MARK_NEW, settings.markNewApps)
+            putString(KEY_APP_TRANSITION, settings.appTransition.name)
             putString(KEY_PINNED_SHORTCUTS, settings.pinnedShortcuts.joinToString("\n"))
             putBoolean(KEY_SHOW_DOCK, settings.showDock)
             putInt(KEY_DOCK_COLUMNS, settings.dockColumns)
@@ -500,6 +509,7 @@ class SettingsRepository(context: Context) {
         put("searchBarPosition", current.searchBarPosition.name)
         put("dockBackgroundAlpha", current.dockBackgroundAlpha)
         put("markNewApps", current.markNewApps)
+        put("appTransition", current.appTransition.name)
         put("showDock", current.showDock)
         put("dockColumns", current.dockColumns)
         put("showDockLabels", current.showDockLabels)
@@ -559,6 +569,7 @@ class SettingsRepository(context: Context) {
                 searchBarPosition = json.readEnum("searchBarPosition", settings.searchBarPosition),
                 dockBackgroundAlpha = json.optInt("dockBackgroundAlpha", settings.dockBackgroundAlpha).coerceIn(0, 100),
                 markNewApps = json.optBoolean("markNewApps", settings.markNewApps),
+                appTransition = json.readEnum("appTransition", settings.appTransition),
                 showDock = json.optBoolean("showDock", settings.showDock),
                 dockColumns = dockColumns,
                 showDockLabels = json.optBoolean("showDockLabels", settings.showDockLabels),
@@ -647,6 +658,7 @@ class SettingsRepository(context: Context) {
         const val KEY_HOME_SEARCH = "home_search"
         const val KEY_DOCK_ALPHA = "dock_alpha"
         const val KEY_MARK_NEW = "mark_new"
+        const val KEY_APP_TRANSITION = "app_transition"
         const val KEY_SEARCH_BAR_POSITION = "search_bar_position"
         const val KEY_PINNED_SHORTCUTS = "pinned_shortcuts"
         const val KEY_BADGE_STYLE = "badge_style"

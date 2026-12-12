@@ -1,5 +1,9 @@
 package io.github.sagnikdas53.umbreon
 
+import android.os.Build
+import androidx.compose.runtime.LaunchedEffect
+import io.github.sagnikdas53.umbreon.data.AppTransition
+
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -45,6 +49,7 @@ class HomeActivity : ComponentActivity() {
 
         setContent {
             val settings by app.settings.state.collectAsStateWithLifecycle()
+            LaunchedEffect(settings.appTransition) { applyTransition(settings.appTransition) }
             UmbreonTheme(settings) {
                 CompositionLocalProvider(LocalIconCache provides app.icons) {
                     LauncherRoot(
@@ -56,6 +61,33 @@ class HomeActivity : ComponentActivity() {
                         startInSettings = startInSettings,
                     )
                 }
+            }
+        }
+    }
+
+    /**
+     * Makes the home window itself fade or cut when apps open over it and close back to it,
+     * instead of the device's default slide. The window's animation style covers every Android
+     * version; Android 14+ also takes a per-activity override, which some skins honour over it.
+     */
+    private fun applyTransition(transition: AppTransition) {
+        val style = when (transition) {
+            AppTransition.SYSTEM -> 0
+            AppTransition.FADE -> R.style.Animation_Umbreon_Fade
+            AppTransition.NONE -> R.style.Animation_Umbreon_None
+        }
+        // Covers Umbreon's own windows and, with LauncherActions.openAnimation, opening apps. Returning
+        // home from another app is a cross-task transition, which Android 14+ animates itself.
+        window.setWindowAnimations(style)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            if (transition == AppTransition.SYSTEM) {
+                clearOverrideActivityTransition(OVERRIDE_TRANSITION_OPEN)
+                clearOverrideActivityTransition(OVERRIDE_TRANSITION_CLOSE)
+            } else {
+                val enter = if (transition == AppTransition.FADE) R.anim.umbreon_fade_in else R.anim.umbreon_none
+                val exit = if (transition == AppTransition.FADE) R.anim.umbreon_fade_out else R.anim.umbreon_none
+                overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, enter, exit)
+                overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, enter, exit)
             }
         }
     }

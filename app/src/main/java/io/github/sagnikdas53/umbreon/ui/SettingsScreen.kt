@@ -14,6 +14,7 @@ import io.github.sagnikdas53.umbreon.system.AppLock
 import android.Manifest
 import io.github.sagnikdas53.umbreon.data.FolderShape
 import io.github.sagnikdas53.umbreon.data.SearchBarPosition
+import io.github.sagnikdas53.umbreon.data.AppTransition
 import io.github.sagnikdas53.umbreon.data.BadgeStyle
 import io.github.sagnikdas53.umbreon.system.BadgeListener
 import androidx.compose.runtime.produceState
@@ -291,6 +292,21 @@ private fun SettingsList(
         }
 
         item { SectionHeader("Home screen") }
+        item {
+            ChoiceRow(
+                title = "App animations",
+                options = AppTransition.entries,
+                selected = settings.appTransition,
+                labelOf = {
+                    when (it) {
+                        AppTransition.SYSTEM -> "System"
+                        AppTransition.FADE -> "Fade"
+                        AppTransition.NONE -> "None"
+                    }
+                },
+                onSelect = { value -> viewModel.update { it.copy(appTransition = value) } },
+            )
+        }
         item {
             SwitchRow(
                 title = "Lock layout",

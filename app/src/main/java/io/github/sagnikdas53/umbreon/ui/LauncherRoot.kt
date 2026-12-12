@@ -27,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -400,7 +401,14 @@ fun LauncherRoot(
             },
         ) {
             HomeScreen(
-                modifier = Modifier.graphicsLayer { alpha = homeAlpha() },
+                modifier = Modifier.graphicsLayer {
+                    val a = homeAlpha()
+                    alpha = a
+                    // Mid-drag, draw home (widgets and all) once into a cached layer and only
+                    // fade that, instead of re-rendering every widget view on each frame.
+                    // At rest it draws directly, so no full-screen texture is kept around.
+                    compositingStrategy = if (a > 0f && a < 1f) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+                },
                 settings = settings,
                 dock = dock,
                 onFolderClick = { folder -> openFolder = folder.folderId },
