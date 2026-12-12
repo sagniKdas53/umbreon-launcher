@@ -17,6 +17,9 @@ enum class IconShape { SYSTEM, CIRCLE, ROUNDED, SQUARE }
 
 enum class ClockFormat { SYSTEM, H12, H24 }
 
+/** Where the home screen's search bar sits: above the clock, or just above the dock. */
+enum class SearchBarPosition { TOP, BOTTOM }
+
 enum class DrawerLayout { GRID, LIST }
 
 enum class BadgeStyle { DOT, COUNT }
@@ -97,6 +100,7 @@ data class UmbreonSettings(
     /** Blocks pinning, folder edits and widget changes until switched off. */
     val lockLayout: Boolean = false,
     val homeSearchBar: Boolean = false,
+    val searchBarPosition: SearchBarPosition = SearchBarPosition.BOTTOM,
     val dockBackgroundAlpha: Int = 0,
     val markNewApps: Boolean = true,
     /** Shortcuts other apps pinned to Umbreon, as [PinnedShortcut.serialize] strings. */
@@ -373,6 +377,7 @@ class SettingsRepository(context: Context) {
             sortFolders = prefs.getBoolean(KEY_SORT_FOLDERS, defaults.sortFolders),
             lockLayout = prefs.getBoolean(KEY_LOCK_LAYOUT, defaults.lockLayout),
             homeSearchBar = prefs.getBoolean(KEY_HOME_SEARCH, defaults.homeSearchBar),
+            searchBarPosition = prefs.readEnum(KEY_SEARCH_BAR_POSITION, defaults.searchBarPosition),
             dockBackgroundAlpha = prefs.getInt(KEY_DOCK_ALPHA, defaults.dockBackgroundAlpha).coerceIn(0, 100),
             markNewApps = prefs.getBoolean(KEY_MARK_NEW, defaults.markNewApps),
             pinnedShortcuts = prefs.getString(KEY_PINNED_SHORTCUTS, null).orEmpty().split('\n').filter { it.isNotBlank() },
@@ -434,6 +439,7 @@ class SettingsRepository(context: Context) {
             putBoolean(KEY_SORT_FOLDERS, settings.sortFolders)
             putBoolean(KEY_LOCK_LAYOUT, settings.lockLayout)
             putBoolean(KEY_HOME_SEARCH, settings.homeSearchBar)
+            putString(KEY_SEARCH_BAR_POSITION, settings.searchBarPosition.name)
             putInt(KEY_DOCK_ALPHA, settings.dockBackgroundAlpha)
             putBoolean(KEY_MARK_NEW, settings.markNewApps)
             putString(KEY_PINNED_SHORTCUTS, settings.pinnedShortcuts.joinToString("\n"))
@@ -490,6 +496,7 @@ class SettingsRepository(context: Context) {
         put("sortFolders", current.sortFolders)
         put("lockLayout", current.lockLayout)
         put("homeSearchBar", current.homeSearchBar)
+        put("searchBarPosition", current.searchBarPosition.name)
         put("dockBackgroundAlpha", current.dockBackgroundAlpha)
         put("markNewApps", current.markNewApps)
         put("showDock", current.showDock)
@@ -548,6 +555,7 @@ class SettingsRepository(context: Context) {
                 sortFolders = json.optBoolean("sortFolders", settings.sortFolders),
                 lockLayout = json.optBoolean("lockLayout", settings.lockLayout),
                 homeSearchBar = json.optBoolean("homeSearchBar", settings.homeSearchBar),
+                searchBarPosition = json.readEnum("searchBarPosition", settings.searchBarPosition),
                 dockBackgroundAlpha = json.optInt("dockBackgroundAlpha", settings.dockBackgroundAlpha).coerceIn(0, 100),
                 markNewApps = json.optBoolean("markNewApps", settings.markNewApps),
                 showDock = json.optBoolean("showDock", settings.showDock),
@@ -638,6 +646,7 @@ class SettingsRepository(context: Context) {
         const val KEY_HOME_SEARCH = "home_search"
         const val KEY_DOCK_ALPHA = "dock_alpha"
         const val KEY_MARK_NEW = "mark_new"
+        const val KEY_SEARCH_BAR_POSITION = "search_bar_position"
         const val KEY_PINNED_SHORTCUTS = "pinned_shortcuts"
         const val KEY_BADGE_STYLE = "badge_style"
         const val KEY_ICON_OVERRIDES = "icon_overrides"

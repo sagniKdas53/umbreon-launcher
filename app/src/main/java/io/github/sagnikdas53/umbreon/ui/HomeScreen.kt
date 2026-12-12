@@ -11,6 +11,8 @@ import androidx.compose.material3.Icon
 import io.github.sagnikdas53.umbreon.data.DockItem
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -38,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import io.github.sagnikdas53.umbreon.data.AppEntry
 import io.github.sagnikdas53.umbreon.data.GestureType
 import io.github.sagnikdas53.umbreon.data.IconSpec
+import io.github.sagnikdas53.umbreon.data.SearchBarPosition
 import io.github.sagnikdas53.umbreon.data.UmbreonSettings
 import io.github.sagnikdas53.umbreon.widget.WidgetHostController
 import android.graphics.Rect as AndroidRect
@@ -96,7 +99,12 @@ fun HomeScreen(
                 .windowInsetsPadding(WindowInsets.systemBars)
                 .padding(horizontal = 16.dp),
         ) {
-            Spacer(Modifier.height(28.dp))
+            val searchAtTop = settings.homeSearchBar && settings.searchBarPosition == SearchBarPosition.TOP
+            if (searchAtTop) {
+                HomeSearchBar(onClick = onSearchClick, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
+            }
+
+            Spacer(Modifier.height(if (searchAtTop) 16.dp else 28.dp))
 
             ClockPanel(
                 showClock = settings.showClock,
@@ -124,7 +132,7 @@ fun HomeScreen(
                 )
             }
 
-            if (settings.homeSearchBar) {
+            if (settings.homeSearchBar && !searchAtTop) {
                 HomeSearchBar(onClick = onSearchClick, modifier = Modifier.padding(bottom = 12.dp))
             }
 
@@ -145,20 +153,25 @@ fun HomeScreen(
     }
 }
 
+/**
+ * A themed pill rather than a translucent white one: white at 16% vanished on light wallpapers.
+ * The theme's own surface and text colours keep it readable on any wallpaper.
+ */
 @Composable
 private fun HomeSearchBar(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(28.dp))
-            .background(Color.White.copy(alpha = 0.16f))
+            .background(colors.surfaceContainerHigh.copy(alpha = 0.92f))
             .clickable(onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 12.dp),
     ) {
-        Icon(Icons.Default.Search, contentDescription = null, tint = Color.White)
-        Text("Search", style = MaterialTheme.typography.bodyLarge, color = Color.White.copy(alpha = 0.85f))
+        Icon(Icons.Default.Search, contentDescription = null, tint = colors.onSurfaceVariant)
+        Text("Search", style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
     }
 }
 
@@ -175,27 +188,28 @@ private fun Dock(
     if (items.isEmpty()) return
 
     val background = settings.dockBackgroundAlpha
-    // Centred and capped so the dock does not spread five icons across a tablet in landscape.
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+    val shown = items.take(settings.dockColumns)
+    // Every slot is one column of a fixed grid, and the row is only as wide as the slots in use,
+    // centred: three apps on a five-wide dock sit in the middle, not bunched up on the left.
+    BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        val slot = (minOf(maxWidth, (settings.dockColumns * 104).dp) - 8.dp) / settings.dockColumns
         Row(
             modifier = Modifier
-                .widthIn(max = (settings.dockColumns * 104).dp)
-                .fillMaxWidth()
                 .then(
                     if (background > 0) {
                         Modifier
                             .clip(RoundedCornerShape(24.dp))
                             .background(MaterialTheme.colorScheme.surface.copy(alpha = background / 100f))
-                            .padding(vertical = 4.dp)
+                            .padding(vertical = 4.dp, horizontal = 4.dp)
                     } else {
                         Modifier
                     }
                 ),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.Bottom,
         ) {
             val labelColor = if (background >= 60) MaterialTheme.colorScheme.onSurface else Color.White
-            for (item in items.take(settings.dockColumns)) {
+            for (item in shown) {
                 when (item) {
                     is DockItem.App -> AppTile(
                         entry = item.entry,
@@ -204,7 +218,7 @@ private fun Dock(
                         showLabel = settings.showDockLabels,
                         onClick = { bounds -> onAppClick(item.entry, bounds) },
                         onLongClick = { bounds -> onAppLongClick(item.entry, bounds) },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.width(slot),
                         labelColor = labelColor,
                         labelShadow = background < 60,
                     )
@@ -217,13 +231,9 @@ private fun Dock(
                         labelColor = labelColor,
                         onClick = { onFolderClick(item) },
                         onLongClick = { onFolderLongClick(item) },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.width(slot),
                     )
                 }
-            }
-            // Keep the pinned apps aligned to a fixed grid instead of stretching across the screen.
-            repeat((settings.dockColumns - items.size).coerceAtLeast(0)) {
-                Spacer(Modifier.weight(1f))
             }
         }
     }

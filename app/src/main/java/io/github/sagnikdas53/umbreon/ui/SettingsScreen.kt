@@ -13,6 +13,7 @@ import androidx.compose.runtime.LaunchedEffect
 import io.github.sagnikdas53.umbreon.system.AppLock
 import android.Manifest
 import io.github.sagnikdas53.umbreon.data.FolderShape
+import io.github.sagnikdas53.umbreon.data.SearchBarPosition
 import io.github.sagnikdas53.umbreon.data.BadgeStyle
 import io.github.sagnikdas53.umbreon.system.BadgeListener
 import androidx.compose.runtime.produceState
@@ -301,10 +302,21 @@ private fun SettingsList(
         item {
             SwitchRow(
                 title = "Search bar",
-                subtitle = "A search bar above the dock that opens the drawer ready to type",
+                subtitle = "A search bar on home that opens the drawer ready to type",
                 checked = settings.homeSearchBar,
                 onCheckedChange = { value -> viewModel.update { it.copy(homeSearchBar = value) } },
             )
+        }
+        if (settings.homeSearchBar) {
+            item {
+                ChoiceRow(
+                    title = "Search bar position",
+                    options = SearchBarPosition.entries,
+                    selected = settings.searchBarPosition,
+                    labelOf = { if (it == SearchBarPosition.TOP) "Top" else "Above the dock" },
+                    onSelect = { value -> viewModel.update { it.copy(searchBarPosition = value) } },
+                )
+            }
         }
         item {
             StepperRow(
