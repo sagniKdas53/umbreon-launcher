@@ -71,6 +71,9 @@ notifications and recents gestures), and both do nothing unless you turn them on
 - **Pinned shortcuts live in the drawer**, not on the home grid. Pinned widgets go onto the first
   page with room.
 - **The clock stays above the grid** on every page; it is not a movable item.
+- **App animations apply when opening apps.** On Android 14 and newer, going back home from
+  another app is a cross-task transition that the system animates itself, so the Fade and None
+  choices may not change it there.
 - **Work-profile pins and hidden apps do not survive a move to another device.** An app is
   identified by its component plus the serial number of the profile it lives in, and that serial is
   assigned by the device that created the profile. Personal-profile entries come through a backup

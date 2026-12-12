@@ -48,8 +48,9 @@ private val Swatches = listOf(
 fun ColorPickerDialog(initial: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
     val start = remember(initial) { FloatArray(3).also { android.graphics.Color.colorToHSV(initial, it) } }
     var hue by remember { mutableFloatStateOf(start[0]) }
-    var saturation by remember { mutableFloatStateOf(start[1].coerceAtLeast(0.2f)) }
-    val value = 0.9f
+    var saturation by remember { mutableFloatStateOf(start[1]) }
+    // Kept from the colour that was opened, picked or typed, so "Use" saves exactly that colour.
+    var value by remember { mutableFloatStateOf(start[2]) }
     val color = android.graphics.Color.HSVToColor(floatArrayOf(hue, saturation, value))
     var hex by remember(color) { mutableStateOf(String.format("%06X", color and 0xFFFFFF)) }
 
@@ -57,7 +58,8 @@ fun ColorPickerDialog(initial: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit
         val hsv = FloatArray(3)
         android.graphics.Color.colorToHSV(argb, hsv)
         hue = hsv[0]
-        saturation = hsv[1].coerceAtLeast(0.2f)
+        saturation = hsv[1]
+        value = hsv[2]
     }
 
     AlertDialog(
@@ -96,7 +98,7 @@ fun ColorPickerDialog(initial: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit
                 )
                 Slider(value = hue, onValueChange = { hue = it }, valueRange = 0f..359f)
                 Text("Colourfulness", style = MaterialTheme.typography.labelMedium)
-                Slider(value = saturation, onValueChange = { saturation = it }, valueRange = 0.2f..1f)
+                Slider(value = saturation, onValueChange = { saturation = it }, valueRange = 0f..1f)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("#", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(end = 8.dp))
                     OutlinedTextField(

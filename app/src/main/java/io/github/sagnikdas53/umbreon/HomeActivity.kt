@@ -76,6 +76,8 @@ class HomeActivity : ComponentActivity() {
             AppTransition.FADE -> R.style.Animation_Umbreon_Fade
             AppTransition.NONE -> R.style.Animation_Umbreon_None
         }
+        // Covers Umbreon's own windows and, with LauncherActions.openAnimation, opening apps. Returning
+        // home from another app is a cross-task transition, which Android 14+ animates itself.
         window.setWindowAnimations(style)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             if (transition == AppTransition.SYSTEM) {
