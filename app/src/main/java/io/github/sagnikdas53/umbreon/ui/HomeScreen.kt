@@ -41,6 +41,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -123,22 +124,28 @@ fun HomeScreen(
             else -> onGesture(gesture)
         }
     }
+    // The pointer handlers below outlive recompositions; they must call the latest callbacks, which
+    // know the current page count, resize state and so on.
+    val latestGesture by rememberUpdatedState(handleGesture)
+    val latestOnGesture by rememberUpdatedState(onGesture)
+    val latestResizeDone by rememberUpdatedState(onResizeDone)
+    val latestHomeMenu by rememberUpdatedState(onHomeMenu)
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .pointerInput(swipeThreshold) {
-                detectHomeSwipes(swipeThreshold) { gesture -> handleGesture(gesture) }
+                detectHomeSwipes(swipeThreshold) { gesture -> latestGesture(gesture) }
             }
             .pointerInput(doubleTapEnabled, resizingWidget) {
                 detectTapGestures(
                     onTap = if (resizingWidget != null) {
-                        { onResizeDone() }
+                        { latestResizeDone() }
                     } else {
                         null
                     },
                     onDoubleTap = if (doubleTapEnabled) {
-                        { onGesture(GestureType.DOUBLE_TAP) }
+                        { latestOnGesture(GestureType.DOUBLE_TAP) }
                     } else {
                         null
                     },
@@ -147,7 +154,7 @@ fun HomeScreen(
                         {
                             // Tapping empty wallpaper gives no visual feedback, so give it a bump.
                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onHomeMenu()
+                            latestHomeMenu()
                         }
                     } else {
                         null

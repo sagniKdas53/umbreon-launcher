@@ -5,6 +5,8 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.composed
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.background
@@ -140,7 +142,13 @@ fun Modifier.trackDrags(state: HomeDragState): Modifier = pointerInput(state) {
  * Long press over something that handles its own touches, such as a hosted widget. Watches in the
  * Initial pass, before the widget's views, and only reports a press that held still.
  */
-fun Modifier.detectLongPressFirst(key: Any?, onLongPress: () -> Unit): Modifier = pointerInput(key) {
+fun Modifier.detectLongPressFirst(key: Any?, onLongPress: () -> Unit): Modifier = composed {
+    // Always the latest callback: it carries the widget's current size and the layout lock.
+    val latest by rememberUpdatedState(onLongPress)
+    detectLongPressFirstImpl(key) { latest() }
+}
+
+private fun Modifier.detectLongPressFirstImpl(key: Any?, onLongPress: () -> Unit): Modifier = pointerInput(key) {
     val slop = viewConfiguration.touchSlop
     val timeout = viewConfiguration.longPressTimeoutMillis
     awaitEachGesture {
