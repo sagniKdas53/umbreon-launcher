@@ -131,8 +131,6 @@ fun AppDrawer(
     onShortcutLongClick: (LiveShortcut) -> Unit = {},
     appShortcutResults: List<AppShortcut> = emptyList(),
     onAppShortcutClick: (AppShortcut) -> Unit = {},
-    hiddenLocked: Boolean = false,
-    onUnlockHidden: () -> Unit = {},
     privateSpace: PrivateSpace? = null,
     privateApps: List<AppEntry> = emptyList(),
     onPrivateSpaceLocked: (Boolean) -> Unit = {},
@@ -156,6 +154,9 @@ fun AppDrawer(
     }
 
     val searching = query.isNotBlank()
+    // An app whose name, or a word of it, starts with what was typed is almost always what the
+    // person wants: it goes above settings pages and contacts, and Enter opens it.
+    val appsFirst = searching && remember(apps, query) { AppSearch.isStrongMatch(apps.firstOrNull()?.searchKey, query) }
     val showFrequent = !searching && frequent.isNotEmpty()
     val showShortcuts = !searching && shortcuts.isNotEmpty()
     val isList = settings.drawerLayout == DrawerLayout.LIST
@@ -235,14 +236,15 @@ fun AppDrawer(
             keyboardActions = KeyboardActions(
                 onGo = {
                     keyboard?.hide()
-                    // Same order the rows are drawn in: number, settings, contacts, shortcuts, then
-                    // apps. Actions inside apps match loosely shared words like "new", so they
+                    // Same order the rows are drawn in: number, a strongly matching app, settings,
+                    // contacts, shortcuts, then apps. Actions inside apps match loosely shared words like "new", so they
                     // come last, only when no app matches. Extras still showing an earlier query
                     // (debounce, contact lookup) are skipped, so Enter never opens a result for
                     // text no longer in the field.
                     val current = if (extras.query == query) extras else SearchExtras.NONE
                     when {
                         current.dial != null -> dial(current.dial)
+                        appsFirst && apps.isNotEmpty() -> onAppClick(apps.first(), AndroidRect())
                         current.settings.isNotEmpty() -> openSettingsPage(current.settings.first())
                         current.contacts.isNotEmpty() -> openContact(current.contacts.first())
                         shortcutResults.isNotEmpty() -> onShortcutClick(shortcutResults.first())
@@ -264,7 +266,6 @@ fun AppDrawer(
                 .focusRequester(focusRequester),
         )
 
-        val offerUnlock = searching && hiddenLocked
         // Private Space sits at the end of the drawer, or, if the person tucked it away, turns up
         // only when they search for it. Its apps are in search results while it is unlocked.
         val showPrivate = privateSpace != null && (
@@ -272,7 +273,7 @@ fun AppDrawer(
             else settings.showPrivateSpace
         )
         if (apps.isEmpty() && extras.isEmpty && !showFrequent && !showShortcuts && shortcutResults.isEmpty() &&
-            actionResults.isEmpty() && !offerUnlock && !showPrivate
+            actionResults.isEmpty() && !showPrivate
         ) {
             Box(
                 modifier = Modifier.fillMaxWidth().weight(1f),
@@ -318,26 +319,11 @@ fun AppDrawer(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             ) {
-                if (searching) {
-                    extras.calculation?.let { result ->
-                        fullSpan("calc") {
-                            ExtraRow(
-                                title = "= $result",
-                                subtitle = "Tap to copy",
-                                onClick = { copyToClipboard(context, result) },
-                            )
-                        }
-                    }
-                    extras.dial?.let { number ->
-                        fullSpan("dial") {
-                            ExtraRow(
-                                title = number,
-                                subtitle = "Open in the dialer",
-                                leading = { Icon(Icons.Default.Call, contentDescription = null) },
-                                onClick = { dial(number) },
-                            )
-                        }
-                    }
+                val hasOtherResults = extras.settings.isNotEmpty() || extras.contacts.isNotEmpty() ||
+                    shortcutResults.isNotEmpty() || actionResults.isNotEmpty()
+
+                // Settings pages, contacts, pinned shortcuts and actions inside apps.
+                fun otherResults() {
                     for (shortcut in extras.settings) {
                         fullSpan("settings:${shortcut.action}") {
                             ExtraRow(
@@ -379,8 +365,33 @@ fun AppDrawer(
                             )
                         }
                     }
-                    if ((!extras.isEmpty || shortcutResults.isNotEmpty() || actionResults.isNotEmpty()) && apps.isNotEmpty()) {
-                        fullSpan("apps-header") { SectionLabel("Apps") }
+                }
+
+                if (searching) {
+                    extras.calculation?.let { result ->
+                        fullSpan("calc") {
+                            ExtraRow(
+                                title = "= $result",
+                                subtitle = "Tap to copy",
+                                onClick = { copyToClipboard(context, result) },
+                            )
+                        }
+                    }
+                    extras.dial?.let { number ->
+                        fullSpan("dial") {
+                            ExtraRow(
+                                title = number,
+                                subtitle = "Open in the dialer",
+                                leading = { Icon(Icons.Default.Call, contentDescription = null) },
+                                onClick = { dial(number) },
+                            )
+                        }
+                    }
+                    if (!appsFirst) {
+                        otherResults()
+                        if ((hasOtherResults || !extras.isEmpty) && apps.isNotEmpty()) {
+                            fullSpan("apps-header") { SectionLabel("Apps") }
+                        }
                     }
                 }
                 if (showShortcuts) {
@@ -434,6 +445,10 @@ fun AppDrawer(
                         )
                     }
                 }
+                if (appsFirst && hasOtherResults) {
+                    fullSpan("more-header") { SectionLabel("More results") }
+                    otherResults()
+                }
                 if (showPrivate && privateSpace != null) {
                     fullSpan("private-space") {
                         PrivateSpaceHeader(
@@ -467,17 +482,6 @@ fun AppDrawer(
                                 )
                             }
                         }
-                    }
-                }
-                if (offerUnlock) {
-                    // Last, so it never pushes a result down; it does not say whether anything hidden matched.
-                    fullSpan("unlock-hidden") {
-                        ExtraRow(
-                            title = "Hidden apps are locked",
-                            subtitle = "Tap to unlock them for this search",
-                            leading = { Icon(Icons.Default.Lock, contentDescription = null) },
-                            onClick = onUnlockHidden,
-                        )
                     }
                 }
             }

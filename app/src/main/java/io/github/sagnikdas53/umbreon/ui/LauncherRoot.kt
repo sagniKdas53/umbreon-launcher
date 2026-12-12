@@ -88,7 +88,6 @@ fun LauncherRoot(
     val shortcuts by viewModel.shortcuts.collectAsStateWithLifecycle()
     val shortcutResults by viewModel.shortcutResults.collectAsStateWithLifecycle()
     val appShortcutResults by viewModel.appShortcutResults.collectAsStateWithLifecycle()
-    val hiddenSearchLocked by viewModel.hiddenSearchLocked.collectAsStateWithLifecycle()
     val privateSpace by viewModel.privateSpace.collectAsStateWithLifecycle()
     val privateApps by viewModel.privateApps.collectAsStateWithLifecycle()
     var removingShortcut by remember { mutableStateOf<LiveShortcut?>(null) }
@@ -117,8 +116,8 @@ fun LauncherRoot(
     val hiddenProtected = settings.lockHiddenApps && !hiddenUnlocked
     LaunchedEffect(hiddenProtected) {
         if (hiddenProtected) {
-            if (appMenu?.first?.let { settings.isHidden(it.key) } == true) appMenu = null
-            if (customizing?.let { settings.isHidden(it.key) } == true) customizing = null
+            if (appMenu?.first?.let { settings.isHiddenFromSearch(it.key) } == true) appMenu = null
+            if (customizing?.let { settings.isHiddenFromSearch(it.key) } == true) customizing = null
         }
     }
 
@@ -236,8 +235,8 @@ fun LauncherRoot(
                         LauncherActions.launch(context, entry, null, view)
                         viewModel.recordLaunch(entry)
                     }
-                    // A gesture bound to a hidden app is a way into it, so it asks like search does.
-                    if (settings.lockHiddenApps && settings.isHidden(entry.key) && !AppLock.unlocked.value) {
+                    // A gesture bound to an app hidden from search is a way into it, so it asks first.
+                    if (settings.lockHiddenApps && settings.isHiddenFromSearch(entry.key) && !AppLock.unlocked.value) {
                         AppLock.authenticate(context, "Open hidden app") { ok -> if (ok) launch() }
                     } else {
                         launch()
@@ -291,6 +290,8 @@ fun LauncherRoot(
         showWidgetPicker = false
         appMenu = null
         viewModel.clearQuery()
+        // Home ends an unlock as surely as leaving the launcher does, even with nothing open.
+        AppLock.relock()
         sheetState.partialExpand()
         return anythingOpen
     }
@@ -324,6 +325,8 @@ fun LauncherRoot(
     LaunchedEffect(sheetState) {
         snapshotFlow { sheetState.currentValue }.collect { value ->
             if (value != SheetValue.Expanded) {
+                // An unlock lasts for one visit to the drawer, not until the screen turns off.
+                AppLock.relock()
                 keyboardRequested = false
                 viewModel.clearQuery()
                 focusManager.clearFocus(force = true)
@@ -381,8 +384,6 @@ fun LauncherRoot(
                     },
                     onShortcutLongClick = { shortcut -> if (!settings.lockLayout) removingShortcut = shortcut },
                     appShortcutResults = appShortcutResults,
-                    hiddenLocked = hiddenSearchLocked,
-                    onUnlockHidden = { AppLock.authenticate(context, "Unlock hidden apps") },
                     privateSpace = privateSpace,
                     privateApps = privateApps,
                     onPrivateSpaceLocked = viewModel::setPrivateSpaceLocked,
@@ -432,7 +433,10 @@ fun LauncherRoot(
                     importSettings.launch(arrayOf("application/json", "text/plain", "*/*"))
                 },
                 onChooseBackupFolder = { chooseBackupFolder.launch(null) },
-                onClose = { showSettings = false },
+                onClose = {
+                    showSettings = false
+                    AppLock.relock()
+                },
             )
         }
     }
@@ -447,7 +451,7 @@ fun LauncherRoot(
             iconSpec = iconSpec,
             onDismiss = { appMenu = null },
             onToggleFavorite = { viewModel.toggleFavorite(entry) },
-            onToggleHidden = { viewModel.toggleHidden(entry) },
+            onSetHidden = { level -> viewModel.setHidden(entry, level) },
             onCustomize = { customizing = entry },
             onAddToFolder = { addingToFolder = entry },
             onRemoveFromFolder = { viewModel.removeFromFolder(entry) },
