@@ -110,12 +110,22 @@ class IconCache(context: Context, private val packs: IconPacks) {
     }
 
     private fun packIcon(entry: AppEntry, spec: IconSpec): Drawable? {
+        entry.iconOverride?.takeIf(CustomIcons::isCustom)?.let { custom ->
+            CustomIcons.drawable(appContext, custom)?.let { return it }
+        }
         entry.iconOverride?.let(IconPacks::splitOverride)?.let { (pack, name) ->
             packs.drawable(pack, name, densityDpi)?.let { return it }
         }
         val pack = spec.iconPack ?: return null
         return runCatching { packs.iconFor(pack, entry.key, densityDpi) }.getOrNull()
     }
+
+    /** Renders a picture-made icon for the customise dialog's preview, unmasked. */
+    suspend fun loadCustomIcon(override: String, sizePx: Int): ImageBitmap? =
+        withContext(Dispatchers.IO) {
+            val drawable = CustomIcons.drawable(appContext, override) ?: return@withContext null
+            rasterize(drawable, sizePx.coerceAtLeast(1)).asImageBitmap()
+        }
 
     /** Renders one icon from a pack for the picker, unmasked. */
     suspend fun loadPackIcon(pack: String, name: String, sizePx: Int): ImageBitmap? =

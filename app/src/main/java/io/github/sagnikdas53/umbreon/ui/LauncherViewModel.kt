@@ -14,6 +14,8 @@ import io.github.sagnikdas53.umbreon.data.PinnedShortcut
 import io.github.sagnikdas53.umbreon.data.PinnedShortcuts
 import io.github.sagnikdas53.umbreon.data.PrivateSpace
 import io.github.sagnikdas53.umbreon.data.DockItem
+import io.github.sagnikdas53.umbreon.data.CustomIcons
+import kotlinx.coroutines.launch
 import io.github.sagnikdas53.umbreon.data.Folder
 import io.github.sagnikdas53.umbreon.data.SeenStore
 import io.github.sagnikdas53.umbreon.system.Badges
@@ -259,9 +261,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         settings.copy(labelOverrides = if (clean == null) settings.labelOverrides - id else settings.labelOverrides + (id to clean))
     }
 
-    fun setIconOverride(entry: AppEntry, value: String?) = update { settings ->
-        val id = entry.key.serialize()
-        settings.copy(iconOverrides = if (value == null) settings.iconOverrides - id else settings.iconOverrides + (id to value))
+    fun setIconOverride(entry: AppEntry, value: String?) {
+        update { settings ->
+            val id = entry.key.serialize()
+            settings.copy(iconOverrides = if (value == null) settings.iconOverrides - id else settings.iconOverrides + (id to value))
+        }
+        // Pictures that no app uses any more, including ones picked and then cancelled.
+        val inUse = settings.value.iconOverrides.values.toList()
+        viewModelScope.launch(Dispatchers.IO) { CustomIcons.prune(getApplication(), inUse) }
     }
 
     fun setQuery(value: String) {
