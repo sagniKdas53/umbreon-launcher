@@ -36,6 +36,7 @@ Each of these is off until you turn it on, and Android asks you first.
 ## Backups
 
 Backup writes a settings file only to a folder you pick, and restore reads only a file you pick.
+If you made an app icon from one of your pictures, that small cropped icon is included in the file.
 Android's own cloud backup is turned off for Umbreon.
 
 ## Children

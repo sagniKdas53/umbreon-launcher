@@ -49,7 +49,8 @@ to send anywhere and nothing for it to fetch.
 - **Backup** — pick a folder once and Umbreon writes `umbreon-backup.json` there, by hand or
   automatically a few seconds after any change. You can also export and import a JSON file
   anywhere through the system file picker. Android's own cloud backup is switched off, so the file
-  you choose is the only copy.
+  you choose is the only copy. Icons you made from a picture are saved inside the file as small
+  (256 px) images, so they come back on restore.
 
 Everything runs in one activity with no scheduled work. The only services are the optional
 notification listener (for badges) and the optional accessibility service (for the lock-screen,

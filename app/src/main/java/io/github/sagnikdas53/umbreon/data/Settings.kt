@@ -201,6 +201,8 @@ data class UmbreonSettings(
  */
 class SettingsRepository(context: Context) {
 
+    private val appContext = context.applicationContext
+
     private val prefs = context.applicationContext
         .getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)
 
@@ -590,6 +592,8 @@ class SettingsRepository(context: Context) {
         put("gestures", GestureBinding.encode(current.gestures))
         put("iconPack", current.iconPack ?: "")
         put("iconOverrides", JSONObject(current.iconOverrides))
+        // Icons made from a picture live in private storage, so the small PNGs travel with the file.
+        put("iconPictures", JSONObject(CustomIcons.export(appContext, current.iconOverrides.values)))
         put("labelOverrides", JSONObject(current.labelOverrides))
         put("badges", current.badges)
         put("badgeStyle", current.badgeStyle.name)
@@ -619,6 +623,9 @@ class SettingsRepository(context: Context) {
 
     fun importJson(text: String): Boolean = runCatching {
         val json = migrate(JSONObject(text))
+        json.optJSONObject("iconPictures")?.let { pictures ->
+            pictures.keys().forEach { name -> CustomIcons.restore(appContext, name, pictures.optString(name)) }
+        }
         update { settings ->
             val (importedHidden, importedSearchable) = importHidden(json, settings)
             val dockColumns = json.optInt("dockColumns", settings.dockColumns)
