@@ -142,6 +142,12 @@ Actions**:
 | `UMBREON_STORE_PASSWORD` | keystore password |
 | `UMBREON_KEY_ALIAS` | key alias, e.g. `umbreon` |
 | `UMBREON_KEY_PASSWORD` | key password |
+| `PLAY_SERVICE_ACCOUNT_JSON` | optional: Play upload key, see [docs/play-store.md](docs/play-store.md) |
+
+The same run builds a signed App Bundle. With `PLAY_SERVICE_ACCOUNT_JSON` set, it uploads that
+bundle to a Google Play testing track after the GitHub release; [docs/play-store.md](docs/play-store.md)
+has the one-time Play Console setup. The privacy policy Play links to is
+[docs/privacy-policy.md](docs/privacy-policy.md).
 
 Keep `umbreon.jks` and its passwords backed up somewhere safe and never commit them. Every future
 update must be signed with the same key, or Android will refuse to install it over the old one.
