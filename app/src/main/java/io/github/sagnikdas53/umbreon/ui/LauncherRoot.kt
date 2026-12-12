@@ -5,6 +5,7 @@ import io.github.sagnikdas53.umbreon.system.AppLock
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -40,6 +41,7 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.sagnikdas53.umbreon.data.AppEntry
 import io.github.sagnikdas53.umbreon.data.AppKey
+import io.github.sagnikdas53.umbreon.data.CustomIcons
 import io.github.sagnikdas53.umbreon.data.LiveShortcut
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
@@ -117,6 +119,25 @@ fun LauncherRoot(
     var folderMenu by remember { mutableStateOf<DockItem.Group?>(null) }
     var addingToFolder by remember { mutableStateOf<AppEntry?>(null) }
     var customizing by remember { mutableStateOf<AppEntry?>(null) }
+    // The photo picker lives here, not in the customise dialog: leaving for the picker can relock
+    // hidden apps, which closes that dialog, and the chosen picture must not be lost with it.
+    var pickingPictureFor by remember { mutableStateOf<AppEntry?>(null) }
+    var pickedPicture by remember { mutableStateOf<Pair<AppKey, String>?>(null) }
+    val pickPicture = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        val entry = pickingPictureFor ?: return@rememberLauncherForActivityResult
+        pickingPictureFor = null
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val saved = withContext(Dispatchers.IO) { CustomIcons.save(context, uri) }
+            when {
+                saved == null -> Toast.makeText(context, "Could not read that picture", Toast.LENGTH_SHORT).show()
+                // Still customising: show it in the dialog, saved with the name on Save.
+                customizing?.key == entry.key -> pickedPicture = entry.key to saved
+                // The dialog was closed meanwhile (relocked): the person chose this picture, so use it.
+                else -> viewModel.setIconOverride(entry, saved)
+            }
+        }
+    }
     var appMenu by remember { mutableStateOf<Pair<AppEntry, AndroidRect?>?>(null) }
     var widgetMenu by remember { mutableStateOf<WidgetEntry?>(null) }
     var resizingWidget by remember { mutableStateOf<Int?>(null) }
@@ -654,7 +675,12 @@ fun LauncherRoot(
             iconSpec = iconSpec,
             onRename = { name -> viewModel.rename(entry, name) },
             onIcon = { icon -> viewModel.setIconOverride(entry, icon) },
-            onDismiss = { customizing = null },
+            onDismiss = { customizing = null; pickedPicture = null },
+            pickedPicture = pickedPicture?.takeIf { it.first == entry.key }?.second,
+            onPickPicture = {
+                pickingPictureFor = entry
+                pickPicture.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            },
         )
     }
 

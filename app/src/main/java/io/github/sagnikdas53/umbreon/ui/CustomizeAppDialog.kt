@@ -40,12 +40,6 @@ import io.github.sagnikdas53.umbreon.data.AppEntry
 import io.github.sagnikdas53.umbreon.data.IconPackInfo
 import io.github.sagnikdas53.umbreon.data.IconPacks
 import io.github.sagnikdas53.umbreon.data.CustomIcons
-import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.launch
 import io.github.sagnikdas53.umbreon.data.IconSpec
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -61,6 +55,8 @@ internal fun CustomizeAppDialog(
     onRename: (String?) -> Unit,
     onIcon: (String?) -> Unit,
     onDismiss: () -> Unit,
+    pickedPicture: String? = null,
+    onPickPicture: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val packs = (context.applicationContext as UmbreonApp).iconPacks
@@ -71,16 +67,8 @@ internal fun CustomizeAppDialog(
         value = withContext(Dispatchers.IO) { packs.installed() }
     }
 
-    val scope = rememberCoroutineScope()
-    // The system photo picker: no storage permission, and Umbreon only sees the one picture chosen.
-    val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            val saved = withContext(Dispatchers.IO) { CustomIcons.save(context, uri) }
-            if (saved != null) icon = saved
-            else Toast.makeText(context, "Could not read that picture", Toast.LENGTH_SHORT).show()
-        }
-    }
+    // A picture chosen with the photo picker arrives here once it has been stored.
+    LaunchedEffect(pickedPicture) { if (pickedPicture != null) icon = pickedPicture }
 
     val pack = choosingFrom
     if (pack != null) {
@@ -128,7 +116,7 @@ internal fun CustomizeAppDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable {
-                            pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                            onPickPicture()
                         }
                         .padding(vertical = 10.dp),
                 )
