@@ -26,6 +26,8 @@ enum class GestureAction(val title: String, val needsAccessibility: Boolean = fa
     LOCK_SCREEN("Lock the screen", needsAccessibility = true),
     RECENTS("Show recent apps", needsAccessibility = true),
     UMBREON_SETTINGS("Open Umbreon settings"),
+    /** The list of hidden apps, behind the fingerprint/PIN prompt when hidden apps are locked. */
+    HIDDEN_APPS("Show hidden apps"),
     LAUNCH_APP("Open an app"),
 }
 

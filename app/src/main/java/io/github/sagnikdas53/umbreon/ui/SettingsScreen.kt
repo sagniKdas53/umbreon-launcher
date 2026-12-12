@@ -86,15 +86,22 @@ fun SettingsScreen(
     onRestoreSettings: () -> Unit,
     onChooseBackupFolder: () -> Unit,
     onClose: () -> Unit,
+    startPage: SettingsPage = SettingsPage.Root,
 ) {
-    var page by remember { mutableStateOf(SettingsPage.Root) }
+    var page by remember { mutableStateOf(startPage) }
+    // Opened straight onto a page (the hidden-apps gesture), Back leaves settings from there.
+    fun back() {
+        if (page == SettingsPage.Root || page == startPage) onClose() else page = SettingsPage.Root
+    }
     val context = LocalContext.current
     val unlocked by AppLock.unlocked.collectAsStateWithLifecycle()
     val privateSpace by viewModel.privateSpace.collectAsStateWithLifecycle()
 
     // The list of hidden apps closes again when the lock comes back on.
     LaunchedEffect(page, settings.lockHiddenApps, unlocked) {
-        if (page == SettingsPage.HiddenApps && settings.lockHiddenApps && !unlocked) page = SettingsPage.Root
+        if (page == SettingsPage.HiddenApps && settings.lockHiddenApps && !unlocked) {
+            if (startPage == SettingsPage.HiddenApps) onClose() else page = SettingsPage.Root
+        }
     }
 
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
@@ -112,9 +119,7 @@ fun SettingsScreen(
                 },
                 navigationIcon = {
                     IconButton(
-                        onClick = {
-                            if (page == SettingsPage.Root) onClose() else page = SettingsPage.Root
-                        }
+                        onClick = ::back
                     ) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
@@ -164,9 +169,7 @@ fun SettingsScreen(
     }
 
     // Back inside settings goes up one level before leaving the screen entirely.
-    BackHandler {
-        if (page == SettingsPage.Root) onClose() else page = SettingsPage.Root
-    }
+    BackHandler { back() }
 }
 
 /** The version string, read from the installed package so no BuildConfig class is needed. */
