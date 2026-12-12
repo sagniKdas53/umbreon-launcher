@@ -261,9 +261,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         settings.copy(labelOverrides = if (clean == null) settings.labelOverrides - id else settings.labelOverrides + (id to clean))
     }
 
-    fun setIconOverride(entry: AppEntry, value: String?) {
+    fun setIconOverride(entry: AppEntry, value: String?) = setIconOverride(entry.key.serialize(), value)
+
+    /** Same as above, by an app's serialized key, for when only the key survived (say, the photo picker). */
+    fun setIconOverride(id: String, value: String?) {
         update { settings ->
-            val id = entry.key.serialize()
             settings.copy(iconOverrides = if (value == null) settings.iconOverrides - id else settings.iconOverrides + (id to value))
         }
         // Pictures that no app uses any more, including ones picked and then cancelled.

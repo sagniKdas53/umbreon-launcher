@@ -24,6 +24,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
@@ -120,21 +121,27 @@ fun LauncherRoot(
     var addingToFolder by remember { mutableStateOf<AppEntry?>(null) }
     var customizing by remember { mutableStateOf<AppEntry?>(null) }
     // The photo picker lives here, not in the customise dialog: leaving for the picker can relock
-    // hidden apps, which closes that dialog, and the chosen picture must not be lost with it.
-    var pickingPictureFor by remember { mutableStateOf<AppEntry?>(null) }
-    var pickedPicture by remember { mutableStateOf<Pair<AppKey, String>?>(null) }
+    // hidden apps, which closes that dialog, and the chosen picture must not be lost with it. The
+    // app it is for is kept as a saved key, so it also survives Android recreating the activity.
+    // Cancel clears it, so a picture still being read after Cancel is dropped.
+    var pickingPictureFor by rememberSaveable { mutableStateOf<String?>(null) }
+    var pickedPicture by remember { mutableStateOf<Pair<String, String>?>(null) }
     val pickPicture = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        val entry = pickingPictureFor ?: return@rememberLauncherForActivityResult
-        pickingPictureFor = null
-        if (uri == null) return@rememberLauncherForActivityResult
+        val key = pickingPictureFor ?: return@rememberLauncherForActivityResult
+        if (uri == null) {
+            pickingPictureFor = null
+            return@rememberLauncherForActivityResult
+        }
         scope.launch {
             val saved = withContext(Dispatchers.IO) { CustomIcons.save(context, uri) }
+            if (pickingPictureFor != key) return@launch // cancelled while the picture was read
+            pickingPictureFor = null
             when {
                 saved == null -> Toast.makeText(context, "Could not read that picture", Toast.LENGTH_SHORT).show()
                 // Still customising: show it in the dialog, saved with the name on Save.
-                customizing?.key == entry.key -> pickedPicture = entry.key to saved
-                // The dialog was closed meanwhile (relocked): the person chose this picture, so use it.
-                else -> viewModel.setIconOverride(entry, saved)
+                customizing?.key?.serialize() == key -> pickedPicture = key to saved
+                // A relock closed the dialog meanwhile: the person chose this picture, so use it.
+                else -> viewModel.setIconOverride(key, saved)
             }
         }
     }
@@ -675,10 +682,10 @@ fun LauncherRoot(
             iconSpec = iconSpec,
             onRename = { name -> viewModel.rename(entry, name) },
             onIcon = { icon -> viewModel.setIconOverride(entry, icon) },
-            onDismiss = { customizing = null; pickedPicture = null },
-            pickedPicture = pickedPicture?.takeIf { it.first == entry.key }?.second,
+            onDismiss = { customizing = null; pickedPicture = null; pickingPictureFor = null },
+            pickedPicture = pickedPicture?.takeIf { it.first == entry.key.serialize() }?.second,
             onPickPicture = {
-                pickingPictureFor = entry
+                pickingPictureFor = entry.key.serialize()
                 pickPicture.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
             },
         )
