@@ -51,7 +51,9 @@ Do this before or during the first upload in step 4; it cannot be changed later.
   with disabilities, so the declaration is "uses the AccessibilityService API for another purpose".
   Play asks for a short screen recording showing the in-app disclosure, the person turning the
   service on, and a gesture using it. Play also requires a prominent in-app disclosure, shown
-  before Umbreon opens Accessibility settings, that the person must accept.
+  before Umbreon opens Accessibility settings, that the person must accept: Umbreon shows it
+  ("Turn on Umbreon gestures?", with "Agree and continue" / "No thanks") from Settings > Gestures
+  and when a gesture needs the service. Record that dialog for the video.
 - **Contacts (`READ_CONTACTS`).** Not a restricted permission; covered by the privacy policy and
   the Data safety answers above. It is only asked for when contact search is turned on.
 - **`CALL_PHONE`, `REQUEST_DELETE_PACKAGES`, `SET_WALLPAPER`, notification listener, `ACCESS_HIDDEN_PROFILES`.** No declaration form today;
