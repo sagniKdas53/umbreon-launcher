@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -70,6 +71,7 @@ fun AppActionsSheet(
     iconSpec: IconSpec,
     onDismiss: () -> Unit,
     onToggleFavorite: () -> Unit,
+    onToggleHome: () -> Unit = {},
     onSetHidden: (HideLevel) -> Unit,
     onCustomize: () -> Unit = {},
     onAddToFolder: () -> Unit = {},
@@ -193,6 +195,17 @@ fun AppActionsSheet(
             HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
 
             val folderId = settings.folderOf(entry.key)
+            if (!settings.lockLayout && !entry.isPrivate && !isHidden) {
+                val onHome = settings.homeApps.any { it.key == entry.key.serialize() }
+                SheetRow(
+                    label = if (onHome) "Remove from home" else "Add to home",
+                    icon = if (onHome) Icons.Default.Close else Icons.Default.Home,
+                    onClick = {
+                        onToggleHome()
+                        onDismiss()
+                    },
+                )
+            }
             if (!settings.lockLayout) {
                 SheetRow(
                     label = stringResource(if (isFavorite) R.string.unpin_from_dock else R.string.pin_to_dock),

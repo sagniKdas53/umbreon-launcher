@@ -8,8 +8,10 @@ to send anywhere and nothing for it to fetch.
 
 ## What it does
 
-- **Home screen** — clock and date over your wallpaper, an optional dock of favourites, and app
-  widgets if you want them.
+- **Home screen** — clock and date over your wallpaper, pages of apps and widgets on a grid you
+  set the size of, and an optional dock of favourites. Long-press and drag an app out of the drawer
+  to put it on home; long-press and drag anything on home to move it, to another page at the edge,
+  onto the dock, or onto Remove.
 - **App drawer** — swipe up (or down) anywhere on the home screen. Alphabetical grid or list, with
   an optional letter index and a "frequently used" row (opt-in, counted on the device only). The
   search box ranks by exact match, prefix, word start, initials (`gm` finds Google Maps), substring
@@ -27,8 +29,9 @@ to send anywhere and nothing for it to fetch.
 - **Icon packs** — any ADW/Nova-style icon pack, plus a per-app icon and name override.
 - **Pinned shortcuts and widgets** — "add to home screen" from other apps is accepted; pinned
   shortcuts show up in the drawer and in search.
-- **Widgets** — add, reorder, resize and remove home-screen widgets, including ones that need the
-  system bind dialog or their own configuration screen.
+- **Widgets** — a picker grouped by app, with previews and sizes in cells. New widgets take the
+  size they ask for; long-press one to move it, or release to resize it by its edges. Ones that
+  need the system bind dialog or their own configuration screen work too.
 - **Long-press an app** — its app shortcuts, pin to dock, hide from drawer, app info, uninstall.
 - **Locked hidden apps** — optionally, hidden apps only show (in search or in settings) after your
   fingerprint, face or screen-lock PIN, through Android's own prompt. They lock again as soon as
@@ -65,10 +68,9 @@ notifications and recents gestures), and both do nothing unless you turn them on
 
 ## Known limitations
 
-- **Pinned shortcuts live in the drawer**, not on a free-form icon grid, since the home screen has
-  none. Pinned widgets go into the home-screen widget stack.
-- **The home screen is a fixed layout**, not a draggable grid: clock, a vertical stack of widgets,
-  and a dock. This is deliberate — it is what keeps the launcher small and predictable.
+- **Pinned shortcuts live in the drawer**, not on the home grid. Pinned widgets go onto the first
+  page with room.
+- **The clock stays above the grid** on every page; it is not a movable item.
 - **Work-profile pins and hidden apps do not survive a move to another device.** An app is
   identified by its component plus the serial number of the profile it lives in, and that serial is
   assigned by the device that created the profile. Personal-profile entries come through a backup

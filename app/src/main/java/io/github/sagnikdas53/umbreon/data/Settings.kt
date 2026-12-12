@@ -39,10 +39,26 @@ enum class EnterAction { OPEN_FIRST, CLOSE_KEYBOARD }
 /** How far an app is hidden: not at all, from the drawer only, or from search as well. */
 enum class HideLevel { NONE, DRAWER, EVERYWHERE }
 
-/** One hosted app widget: the id handed out by [android.appwidget.AppWidgetHost] and its height. */
+/**
+ * One hosted app widget: the id handed out by [android.appwidget.AppWidgetHost], and where it sits
+ * on the home grid. A widget with no page yet ([placed] false) was just added, or comes from the
+ * old stacked layout, and is given a spot by the home screen, which knows how big a cell is.
+ * [heightDp] is only kept from the old layout, to size such a widget the first time.
+ */
 @Immutable
-data class WidgetEntry(val id: Int, val heightDp: Int) {
-    fun serialize(): String = "$id:$heightDp"
+data class WidgetEntry(
+    val id: Int,
+    val heightDp: Int = DEFAULT_HEIGHT_DP,
+    val page: Int = -1,
+    val x: Int = 0,
+    val y: Int = 0,
+    val w: Int = 0,
+    val h: Int = 0,
+) {
+    val placed: Boolean get() = page >= 0 && w > 0 && h > 0
+    val cells: Cells get() = Cells(page, x, y, w, h)
+
+    fun serialize(): String = if (placed) "$id:$heightDp:$page:$x:$y:$w:$h" else "$id:$heightDp"
 
     companion object {
         const val MIN_HEIGHT_DP = 56
@@ -50,11 +66,12 @@ data class WidgetEntry(val id: Int, val heightDp: Int) {
         const val DEFAULT_HEIGHT_DP = 110
 
         fun deserialize(value: String): WidgetEntry? {
-            val parts = value.split(':')
-            if (parts.size != 2) return null
-            val id = parts[0].toIntOrNull() ?: return null
-            val height = parts[1].toIntOrNull() ?: return null
-            return WidgetEntry(id, height.coerceIn(MIN_HEIGHT_DP, MAX_HEIGHT_DP))
+            val parts = value.split(':').map { it.toIntOrNull() ?: return null }
+            if (parts.size != 2 && parts.size != 7) return null
+            val entry = WidgetEntry(parts[0], parts[1].coerceIn(MIN_HEIGHT_DP, MAX_HEIGHT_DP))
+            if (parts.size == 2) return entry
+            return entry.copy(page = parts[2], x = parts[3], y = parts[4], w = parts[5], h = parts[6])
+                .takeIf { it.placed && it.x >= 0 && it.y >= 0 } ?: entry
         }
     }
 }
@@ -120,6 +137,9 @@ data class UmbreonSettings(
     val showDock: Boolean = true,
     val dockColumns: Int = 5,
     val showDockLabels: Boolean = false,
+    val homeColumns: Int = 4,
+    val homeRows: Int = 5,
+    val showHomeLabels: Boolean = true,
     val showClock: Boolean = true,
     val showDate: Boolean = true,
     val clockFormat: ClockFormat = ClockFormat.SYSTEM,
@@ -129,6 +149,8 @@ data class UmbreonSettings(
     /** The hidden apps that can still be found by name: hidden from the drawer only. */
     val searchableHidden: Set<String> = emptySet(),
     val widgets: List<WidgetEntry> = emptyList(),
+    /** Apps placed on the home pages. Widgets carry their own place, in [widgets]. */
+    val homeApps: List<HomeApp> = emptyList(),
 ) {
     val favoriteKeys: List<AppKey> get() = favorites.mapNotNull(AppKey::deserialize)
 
@@ -234,7 +256,7 @@ class SettingsRepository(context: Context) {
     // the UI may be editing too; without it one read-modify-write could drop the other's change.
     @Synchronized
     fun update(transform: (UmbreonSettings) -> UmbreonSettings) {
-        val updated = transform(_state.value).withConsistentFolders()
+        val updated = HomeLayout.normalize(transform(_state.value).withConsistentFolders())
         if (updated == _state.value) return
         write(updated)
         _state.value = updated
@@ -331,24 +353,75 @@ class SettingsRepository(context: Context) {
         settings.copy(widgets = settings.widgets.filterNot { it.id == id })
     }
 
-    fun resizeWidget(id: Int, heightDp: Int) = update { settings ->
-        settings.copy(
-            widgets = settings.widgets.map {
-                if (it.id == id) it.copy(
-                    heightDp = heightDp.coerceIn(WidgetEntry.MIN_HEIGHT_DP, WidgetEntry.MAX_HEIGHT_DP)
-                ) else it
-            }
-        )
+    /**
+     * Puts widget [id] at [cells], if that spot is free. Returns whether it moved: a drop or a
+     * resize onto something else is refused rather than shuffling other items around.
+     */
+    fun placeWidget(id: Int, cells: Cells): Boolean {
+        var ok = false
+        update { settings ->
+            val taken = HomeLayout.occupied(settings, cells.page, exceptWidget = id)
+            if (!HomeLayout.isFree(cells, taken, settings.homeColumns, settings.homeRows)) return@update settings
+            ok = true
+            settings.copy(
+                widgets = settings.widgets.map {
+                    if (it.id == id) it.copy(page = cells.page, x = cells.x, y = cells.y, w = cells.w, h = cells.h) else it
+                }
+            )
+        }
+        return ok
     }
 
-    fun moveWidget(id: Int, delta: Int) = update { settings ->
-        val list = settings.widgets.toMutableList()
-        val from = list.indexOfFirst { it.id == id }
-        if (from < 0) return@update settings
-        val to = (from + delta).coerceIn(0, list.size - 1)
-        if (to == from) return@update settings
-        list.add(to, list.removeAt(from))
-        settings.copy(widgets = list)
+    /**
+     * Puts the app at the free cell nearest ([x], [y]) on [page]: a new home icon, or the same
+     * one moved. Returns false when that page is full.
+     */
+    fun placeHomeApp(key: AppKey, page: Int, x: Int, y: Int): Boolean {
+        var ok = false
+        update { settings ->
+            val id = key.serialize()
+            val taken = HomeLayout.occupied(settings, page, exceptApp = id)
+            val spot = HomeLayout.findSpot(taken, page, 1, 1, settings.homeColumns, settings.homeRows, x, y)
+                ?: return@update settings
+            ok = true
+            settings.copy(homeApps = settings.homeApps.filterNot { it.key == id } + HomeApp(id, spot.page, spot.x, spot.y))
+        }
+        return ok
+    }
+
+    /** Adds the app to the first free cell, from the first page on, opening a new page if all are full. */
+    fun addHomeApp(key: AppKey) = update { settings ->
+        val id = key.serialize()
+        if (settings.homeApps.any { it.key == id }) return@update settings
+        val spot = generateSequence(0) { it + 1 }.firstNotNullOf { page ->
+            HomeLayout.findSpot(HomeLayout.occupied(settings, page), page, 1, 1, settings.homeColumns, settings.homeRows)
+        }
+        settings.copy(homeApps = settings.homeApps + HomeApp(id, spot.page, spot.x, spot.y))
+    }
+
+    fun removeHomeApp(key: AppKey) = update { settings ->
+        settings.copy(homeApps = settings.homeApps.filterNot { it.key == key.serialize() })
+    }
+
+    /**
+     * Pins [key] to the dock at [index], or moves it there if it is already pinned. Returns false
+     * when the dock is full.
+     */
+    fun pinToDock(key: AppKey, index: Int): Boolean {
+        var ok = false
+        update { settings ->
+            val id = key.serialize()
+            val rest = settings.favorites - id
+            if (rest.size >= settings.dockColumns) return@update settings
+            ok = true
+            val list = rest.toMutableList().apply { add(index.coerceIn(0, size), id) }
+            settings.copy(
+                favorites = list,
+                // One place on the dock: out of any dock folder it was in.
+                folders = settings.folders.mapValues { (_, f) -> if (id in f.apps) f.copy(apps = f.apps - id) else f },
+            )
+        }
+        return ok
     }
 
     private fun read(): UmbreonSettings {
@@ -401,6 +474,9 @@ class SettingsRepository(context: Context) {
             dockColumns = prefs.getInt(KEY_DOCK_COLUMNS, defaults.dockColumns)
                 .coerceIn(MIN_DOCK_COLUMNS, MAX_DOCK_COLUMNS),
             showDockLabels = prefs.getBoolean(KEY_DOCK_LABELS, defaults.showDockLabels),
+            homeColumns = prefs.getInt(KEY_HOME_COLUMNS, defaults.homeColumns).coerceIn(HomeLayout.MIN_COLUMNS, HomeLayout.MAX_COLUMNS),
+            homeRows = prefs.getInt(KEY_HOME_ROWS, defaults.homeRows).coerceIn(HomeLayout.MIN_ROWS, HomeLayout.MAX_ROWS),
+            showHomeLabels = prefs.getBoolean(KEY_SHOW_HOME_LABELS, defaults.showHomeLabels),
             showClock = prefs.getBoolean(KEY_SHOW_CLOCK, defaults.showClock),
             showDate = prefs.getBoolean(KEY_SHOW_DATE, defaults.showDate),
             clockFormat = prefs.readEnum(KEY_CLOCK_FORMAT, defaults.clockFormat),
@@ -418,6 +494,8 @@ class SettingsRepository(context: Context) {
             },
             widgets = devicePrefs.getString(KEY_WIDGETS, null).orEmpty()
                 .split('\n').mapNotNull { WidgetEntry.deserialize(it) },
+            homeApps = prefs.getString(KEY_HOME_APPS, null).orEmpty()
+                .split('\n').mapNotNull { HomeApp.deserialize(it) },
         )
     }
 
@@ -464,12 +542,16 @@ class SettingsRepository(context: Context) {
             putBoolean(KEY_SHOW_DOCK, settings.showDock)
             putInt(KEY_DOCK_COLUMNS, settings.dockColumns)
             putBoolean(KEY_DOCK_LABELS, settings.showDockLabels)
+            putInt(KEY_HOME_COLUMNS, settings.homeColumns)
+            putInt(KEY_HOME_ROWS, settings.homeRows)
+            putBoolean(KEY_SHOW_HOME_LABELS, settings.showHomeLabels)
             putBoolean(KEY_SHOW_CLOCK, settings.showClock)
             putBoolean(KEY_SHOW_DATE, settings.showDate)
             putString(KEY_CLOCK_FORMAT, settings.clockFormat.name)
             putString(KEY_FAVORITES, settings.favorites.joinToString("\n"))
             putStringSet(KEY_HIDDEN, settings.hidden)
             putStringSet(KEY_SEARCHABLE_HIDDEN, settings.searchableHidden)
+            putString(KEY_HOME_APPS, settings.homeApps.joinToString("\n") { it.serialize() })
         }.apply()
 
         devicePrefs.edit()
@@ -522,12 +604,16 @@ class SettingsRepository(context: Context) {
         put("showDock", current.showDock)
         put("dockColumns", current.dockColumns)
         put("showDockLabels", current.showDockLabels)
+        put("homeColumns", current.homeColumns)
+        put("homeRows", current.homeRows)
+        put("showHomeLabels", current.showHomeLabels)
         put("showClock", current.showClock)
         put("showDate", current.showDate)
         put("clockFormat", current.clockFormat.name)
         put("favorites", JSONArray(current.favorites))
         put("hidden", JSONArray(current.hidden.toList()))
         put("searchableHidden", JSONArray(current.searchableHidden.toList()))
+        put("homeApps", JSONArray(current.homeApps.map { it.serialize() }))
     }.toString(2)
 
     fun importJson(text: String): Boolean = runCatching {
@@ -588,6 +674,9 @@ class SettingsRepository(context: Context) {
                 showDock = json.optBoolean("showDock", settings.showDock),
                 dockColumns = dockColumns,
                 showDockLabels = json.optBoolean("showDockLabels", settings.showDockLabels),
+                homeColumns = json.optInt("homeColumns", settings.homeColumns).coerceIn(HomeLayout.MIN_COLUMNS, HomeLayout.MAX_COLUMNS),
+                homeRows = json.optInt("homeRows", settings.homeRows).coerceIn(HomeLayout.MIN_ROWS, HomeLayout.MAX_ROWS),
+                showHomeLabels = json.optBoolean("showHomeLabels", settings.showHomeLabels),
                 showClock = json.optBoolean("showClock", settings.showClock),
                 showDate = json.optBoolean("showDate", settings.showDate),
                 clockFormat = json.readEnum("clockFormat", settings.clockFormat),
@@ -599,6 +688,7 @@ class SettingsRepository(context: Context) {
                     .take(dockColumns),
                 hidden = importedHidden,
                 searchableHidden = importedSearchable,
+                homeApps = json.optJSONArray("homeApps")?.toStringList()?.mapNotNull { HomeApp.deserialize(it) } ?: settings.homeApps,
             )
         }
         true
@@ -676,6 +766,10 @@ class SettingsRepository(context: Context) {
         const val KEY_HOME_SEARCH = "home_search"
         const val KEY_DOCK_ALPHA = "dock_alpha"
         const val KEY_MARK_NEW = "mark_new"
+        const val KEY_SHOW_HOME_LABELS = "home_labels"
+        const val KEY_HOME_APPS = "home_apps"
+        const val KEY_HOME_ROWS = "home_rows"
+        const val KEY_HOME_COLUMNS = "home_columns"
         const val KEY_APP_TRANSITION = "app_transition"
         const val KEY_SEARCH_BAR_POSITION = "search_bar_position"
         const val KEY_PINNED_SHORTCUTS = "pinned_shortcuts"
