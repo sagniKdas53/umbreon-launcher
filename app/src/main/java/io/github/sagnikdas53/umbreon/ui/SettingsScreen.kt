@@ -88,6 +88,7 @@ fun SettingsScreen(
     onChooseBackupFolder: () -> Unit,
     onExportImages: () -> Unit,
     onImportImages: () -> Unit,
+    onChooseWallpaper: () -> Unit,
     onClose: () -> Unit,
     startPage: SettingsPage = SettingsPage.Root,
 ) {
@@ -142,6 +143,7 @@ fun SettingsScreen(
                     onChooseBackupFolder = onChooseBackupFolder,
                     onExportImages = onExportImages,
                     onImportImages = onImportImages,
+                    onChooseWallpaper = onChooseWallpaper,
                     onOpenHidden = {
                         if (!settings.lockHiddenApps || unlocked) page = SettingsPage.HiddenApps
                         else AppLock.authenticate(context, "Show hidden apps") { ok -> if (ok) page = SettingsPage.HiddenApps }
@@ -201,6 +203,7 @@ private fun SettingsList(
     onChooseBackupFolder: () -> Unit,
     onExportImages: () -> Unit,
     onImportImages: () -> Unit,
+    onChooseWallpaper: () -> Unit,
     onOpenHidden: () -> Unit,
     onOpenGestures: () -> Unit,
     onOpenAbout: () -> Unit,
@@ -729,7 +732,15 @@ private fun SettingsList(
         item {
             NavigationRow(
                 title = "Wallpaper",
+                subtitle = "Your phone's own wallpaper app",
                 onClick = { LauncherActions.openWallpaperPicker(context) },
+            )
+        }
+        item {
+            NavigationRow(
+                title = "Wallpaper from your photos",
+                subtitle = "Umbreon keeps a copy, so it can go in the icons and wallpaper zip",
+                onClick = onChooseWallpaper,
             )
         }
 
@@ -790,14 +801,14 @@ private fun SettingsList(
         }
         item {
             NavigationRow(
-                title = "Export icons",
-                subtitle = "A zip of the icons you made from pictures",
+                title = "Export icons and wallpaper",
+                subtitle = "A zip of icons made from pictures and the wallpaper set from photos",
                 onClick = onExportImages,
             )
         }
         item {
             NavigationRow(
-                title = "Import icons",
+                title = "Import icons and wallpaper",
                 onClick = onImportImages,
             )
         }

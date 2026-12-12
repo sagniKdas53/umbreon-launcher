@@ -154,6 +154,7 @@ val allowedPermissions = setOf(
     "android.permission.USE_BIOMETRIC", // optional lock on hidden apps (system prompt only)
     "android.permission.ACCESS_HIDDEN_PROFILES", // Android 15 Private Space, shown only while unlocked
     "android.permission.REQUEST_DELETE_PACKAGES", // "Uninstall" opens the system's own confirmation
+    "android.permission.SET_WALLPAPER", // "Choose wallpaper" sets a picture the person picked
 )
 
 abstract class VerifyNoNetworkPermissionTask : DefaultTask() {

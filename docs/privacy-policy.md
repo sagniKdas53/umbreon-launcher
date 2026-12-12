@@ -32,12 +32,15 @@ Each of these is off until you turn it on, and Android asks you first.
   widgets and to list Private Space apps while you have it unlocked.
 - **Uninstall requests (`REQUEST_DELETE_PACKAGES`).** Lets "Uninstall" in an app's menu open
   Android's own uninstall confirmation. Umbreon cannot remove anything without you confirming there.
+- **Setting the wallpaper (`SET_WALLPAPER`).** Used only when you choose "Wallpaper from your
+  photos". You pick the picture in Android's photo picker, which gives Umbreon that one picture and
+  nothing else; Umbreon keeps a private copy so it can be included in an icons and wallpaper zip.
 
 ## Backups
 
 Backup writes a settings file only to a folder you pick, and restore reads only a file you pick.
-Icons you made from your pictures can be exported, on request, as a zip of the small cropped icons
-to a place you pick, and imported from one.
+Icons you made from your pictures, and a wallpaper set from your photos, can be exported on request
+as a zip to a place you pick, and imported from one.
 Android's own cloud backup is turned off for Umbreon.
 
 ## Children

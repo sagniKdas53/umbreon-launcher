@@ -44,6 +44,7 @@ import io.github.sagnikdas53.umbreon.data.AppEntry
 import io.github.sagnikdas53.umbreon.data.AppKey
 import io.github.sagnikdas53.umbreon.data.CustomIcons
 import io.github.sagnikdas53.umbreon.data.ImageBackup
+import io.github.sagnikdas53.umbreon.data.Wallpapers
 import io.github.sagnikdas53.umbreon.data.LiveShortcut
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
@@ -243,7 +244,7 @@ fun LauncherRoot(
         }
     }
 
-    // Icons made from pictures go in a zip of their own, apart from the JSON.
+    // Icons made from pictures and the wallpaper set from photos go in a zip of their own, apart from the JSON.
     val exportImages = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
@@ -255,8 +256,8 @@ fun LauncherRoot(
             }
             val message = when {
                 result == null -> "Export failed"
-                result.icons == 0 -> "Exported, but no icons are made from pictures yet"
-                else -> "Exported ${result.icons} icon${if (result.icons == 1) "" else "s"}"
+                result.icons == 0 && !result.wallpaper -> "Exported, but there were no picture icons or wallpaper to include"
+                else -> "Exported ${result.icons} icon${if (result.icons == 1) "" else "s"}" + if (result.wallpaper) " and the wallpaper" else ""
             }
             Toast.makeText(context, message, Toast.LENGTH_LONG).show()
         }
@@ -273,9 +274,19 @@ fun LauncherRoot(
             if (result != null) (context.applicationContext as UmbreonApp).icons.invalidateAll()
             val message = when {
                 result == null -> "That is not an Umbreon images zip"
-                else -> "Restored ${result.icons} icon${if (result.icons == 1) "" else "s"}"
+                else -> "Restored ${result.icons} icon${if (result.icons == 1) "" else "s"}" + if (result.wallpaper) " and the wallpaper" else ""
             }
             Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    // Sets a wallpaper from the photo picker (no storage permission) and keeps a copy for the zip,
+    // since Android 13+ lets no app read the wallpaper back.
+    val chooseWallpaper = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) { Wallpapers.setFrom(context, uri) }
+            Toast.makeText(context, if (ok) "Wallpaper set" else "Could not use that picture", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -626,6 +637,9 @@ fun LauncherRoot(
                 onChooseBackupFolder = { chooseBackupFolder.launch(null) },
                 onExportImages = { exportImages.launch("umbreon-images.zip") },
                 onImportImages = { importImages.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) },
+                onChooseWallpaper = {
+                    chooseWallpaper.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                },
                 startPage = settingsStartPage,
                 onClose = {
                     showSettings = false

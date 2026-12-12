@@ -49,8 +49,8 @@ to send anywhere and nothing for it to fetch.
 - **Backup** — pick a folder once and Umbreon writes `umbreon-backup.json` there, by hand or
   automatically a few seconds after any change. You can also export and import a JSON file
   anywhere through the system file picker. Android's own cloud backup is switched off, so the file
-  you choose is the only copy. Icons you made from a picture are kept apart from the JSON: export
-  them as a zip from Settings and import that zip after restoring the settings.
+  you choose is the only copy. Icons you made from a picture, and a wallpaper set from your photos,
+  are kept apart from the JSON: export them as a zip from Settings and import it after the settings.
 
 Everything runs in one activity with no scheduled work. The only services are the optional
 notification listener (for badges) and the optional accessibility service (for the lock-screen,
@@ -61,7 +61,7 @@ notifications and recents gestures), and both do nothing unless you turn them on
 | | |
 |---|---|
 | Network access | The manifest strips `INTERNET`, `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE` and `AD_ID` with `tools:node="remove"`, and `./gradlew verifyNoNetworkPermission` fails the build if any dependency ever adds one back. |
-| Permissions | `BIND_APPWIDGET`, which Android requires of any app that hosts widgets, `READ_CONTACTS`, which is requested only when you turn on contact search, `USE_BIOMETRIC`, which lets the optional hidden-apps lock show Android's own fingerprint/PIN prompt (Umbreon only learns whether it succeeded), `ACCESS_HIDDEN_PROFILES`, which Android 15 requires before the default home app may show Private Space, and `REQUEST_DELETE_PACKAGES`, which lets Uninstall in an app's menu open Android's own uninstall confirmation. The build fails if any other permission appears. The notification listener and accessibility service are each enabled by you in system settings, and the accessibility service only performs global actions (lock, notifications, quick settings, recents); it reads no screen content. |
+| Permissions | `BIND_APPWIDGET`, which Android requires of any app that hosts widgets, `READ_CONTACTS`, which is requested only when you turn on contact search, `USE_BIOMETRIC`, which lets the optional hidden-apps lock show Android's own fingerprint/PIN prompt (Umbreon only learns whether it succeeded), `ACCESS_HIDDEN_PROFILES`, which Android 15 requires before the default home app may show Private Space, `REQUEST_DELETE_PACKAGES`, which lets Uninstall in an app's menu open Android's own uninstall confirmation, and `SET_WALLPAPER`, used only by Wallpaper from your photos. The build fails if any other permission appears. The notification listener and accessibility service are each enabled by you in system settings, and the accessibility service only performs global actions (lock, notifications, quick settings, recents); it reads no screen content. |
 | Cloud backup | `allowBackup` is off and the extraction rules exclude everything. Backups are only the file you write yourself. |
 | Trackers | No analytics, crash reporting, or advertising SDKs. The dependency list is AndroidX plus Kotlin coroutines. |
 | Dependency metadata | `dependenciesInfo` is disabled, so the APK carries no Google-signed dependency blob. |
