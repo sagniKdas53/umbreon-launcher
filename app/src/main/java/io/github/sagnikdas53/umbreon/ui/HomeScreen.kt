@@ -424,14 +424,20 @@ private fun WidgetAutoPlacer(
         val rows = settings.homeRows
         val cellW = with(density) { (gridBounds.width / columns).toDp().value }
         val cellH = with(density) { (gridBounds.height / rows).toDp().value }
+        // [settings] is the snapshot from before this loop, so remember what it places as it goes.
+        val placedNow = mutableListOf<Cells>()
         for (widget in unplaced) {
             val info = controller.providerInfo(widget.id)
             val (w, h) = widgetSpan(info, widget.heightDp, cellW, cellH, columns, rows, density.density)
-            val pages = HomeLayout.pageCount(settings)
+            val pages = maxOf(HomeLayout.pageCount(settings), (placedNow.maxOfOrNull { it.page } ?: -1) + 1)
             val order = listOf(currentPage) + (0..pages).filter { it != currentPage }
             for (page in order) {
-                val spot = HomeLayout.findSpot(HomeLayout.occupied(settings, page), page, w, h, columns, rows)
-                if (spot != null && onPlaceWidget(widget.id, spot)) break
+                val taken = HomeLayout.occupied(settings, page) + placedNow.filter { it.page == page }
+                val spot = HomeLayout.findSpot(taken, page, w, h, columns, rows)
+                if (spot != null && onPlaceWidget(widget.id, spot)) {
+                    placedNow += spot
+                    break
+                }
             }
         }
     }
