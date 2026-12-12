@@ -12,6 +12,9 @@ import org.json.JSONObject
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK, BLACK }
 
+/** Where the launcher's colours come from: the wallpaper (Android 12+), Umbreon's gold, or a colour the person picked. */
+enum class ColorSource { WALLPAPER, UMBREON, CUSTOM }
+
 /** How app icons are masked. SYSTEM keeps whatever shape the device itself uses. */
 enum class IconShape { SYSTEM, CIRCLE, ROUNDED, SQUARE }
 
@@ -59,7 +62,9 @@ data class WidgetEntry(val id: Int, val heightDp: Int) {
 @Immutable
 data class UmbreonSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
-    val dynamicColor: Boolean = true,
+    val colorSource: ColorSource = ColorSource.WALLPAPER,
+    /** ARGB seed for [ColorSource.CUSTOM]. Defaults to Umbreon's ring gold. */
+    val customColor: Int = 0xFFF2C94C.toInt(),
     val iconShape: IconShape = IconShape.SYSTEM,
     val themedIcons: Boolean = false,
     val iconSizeDp: Int = 52,
@@ -353,7 +358,10 @@ class SettingsRepository(context: Context) {
         val migrated = prefs.contains(KEY_SEARCHABLE_HIDDEN)
         return UmbreonSettings(
             themeMode = prefs.readEnum(KEY_THEME, defaults.themeMode),
-            dynamicColor = prefs.getBoolean(KEY_DYNAMIC_COLOR, defaults.dynamicColor),
+            // Before the palette choice there was one switch: on meant the wallpaper's colours.
+            colorSource = if (prefs.contains(KEY_COLOR_SOURCE)) prefs.readEnum(KEY_COLOR_SOURCE, defaults.colorSource)
+            else if (prefs.getBoolean(KEY_DYNAMIC_COLOR, true)) ColorSource.WALLPAPER else ColorSource.UMBREON,
+            customColor = prefs.getInt(KEY_CUSTOM_COLOR, defaults.customColor),
             iconShape = prefs.readEnum(KEY_ICON_SHAPE, defaults.iconShape),
             themedIcons = prefs.getBoolean(KEY_THEMED_ICONS, defaults.themedIcons),
             iconSizeDp = prefs.getInt(KEY_ICON_SIZE, defaults.iconSizeDp).coerceIn(36, 76),
@@ -417,7 +425,8 @@ class SettingsRepository(context: Context) {
     private fun write(settings: UmbreonSettings) {
         prefs.edit().apply {
             putString(KEY_THEME, settings.themeMode.name)
-            putBoolean(KEY_DYNAMIC_COLOR, settings.dynamicColor)
+            putString(KEY_COLOR_SOURCE, settings.colorSource.name)
+            putInt(KEY_CUSTOM_COLOR, settings.customColor)
             putString(KEY_ICON_SHAPE, settings.iconShape.name)
             putBoolean(KEY_THEMED_ICONS, settings.themedIcons)
             putInt(KEY_ICON_SIZE, settings.iconSizeDp)
@@ -475,7 +484,8 @@ class SettingsRepository(context: Context) {
         put("version", EXPORT_VERSION)
         put("exportedAt", System.currentTimeMillis())
         put("theme", current.themeMode.name)
-        put("dynamicColor", current.dynamicColor)
+        put("colorSource", current.colorSource.name)
+        put("customColor", current.customColor)
         put("iconShape", current.iconShape.name)
         put("themedIcons", current.themedIcons)
         put("iconSizeDp", current.iconSizeDp)
@@ -529,7 +539,13 @@ class SettingsRepository(context: Context) {
                 .coerceIn(MIN_DOCK_COLUMNS, MAX_DOCK_COLUMNS)
             settings.copy(
                 themeMode = json.readEnum("theme", settings.themeMode),
-                dynamicColor = json.optBoolean("dynamicColor", settings.dynamicColor),
+                colorSource = when {
+                    json.has("colorSource") -> json.readEnum("colorSource", settings.colorSource)
+                    // Files from before the palette choice carry only the old switch.
+                    json.has("dynamicColor") -> if (json.optBoolean("dynamicColor")) ColorSource.WALLPAPER else ColorSource.UMBREON
+                    else -> settings.colorSource
+                },
+                customColor = json.optInt("customColor", settings.customColor),
                 iconShape = json.readEnum("iconShape", settings.iconShape),
                 themedIcons = json.optBoolean("themedIcons", settings.themedIcons),
                 iconSizeDp = json.optInt("iconSizeDp", settings.iconSizeDp).coerceIn(36, 76),
@@ -628,7 +644,10 @@ class SettingsRepository(context: Context) {
         const val FILE_NAME = "umbreon_settings"
         const val DEVICE_FILE_NAME = "umbreon_device"
         const val KEY_THEME = "theme_mode"
+        /** Read once, to migrate; [KEY_COLOR_SOURCE] replaced it. */
         const val KEY_DYNAMIC_COLOR = "dynamic_color"
+        const val KEY_COLOR_SOURCE = "color_source"
+        const val KEY_CUSTOM_COLOR = "custom_color"
         const val KEY_ICON_SHAPE = "icon_shape"
         const val KEY_THEMED_ICONS = "themed_icons"
         const val KEY_ICON_SIZE = "icon_size_dp"

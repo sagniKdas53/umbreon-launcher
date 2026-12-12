@@ -14,6 +14,7 @@ import io.github.sagnikdas53.umbreon.system.AppLock
 import android.Manifest
 import io.github.sagnikdas53.umbreon.data.FolderShape
 import io.github.sagnikdas53.umbreon.data.SearchBarPosition
+import io.github.sagnikdas53.umbreon.data.ColorSource
 import io.github.sagnikdas53.umbreon.data.AppTransition
 import io.github.sagnikdas53.umbreon.data.BadgeStyle
 import io.github.sagnikdas53.umbreon.system.BadgeListener
@@ -228,14 +229,38 @@ private fun SettingsList(
                 onSelect = { mode -> viewModel.update { it.copy(themeMode = mode) } },
             )
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        item {
+            // Wallpaper colours need Android 12; older phones choose between the other two.
+            val sources = ColorSource.entries.filter { it != ColorSource.WALLPAPER || Build.VERSION.SDK_INT >= Build.VERSION_CODES.S }
+            ChoiceRow(
+                title = "Colours",
+                options = sources,
+                selected = settings.colorSource.takeIf { it in sources } ?: ColorSource.UMBREON,
+                labelOf = {
+                    when (it) {
+                        ColorSource.WALLPAPER -> "From wallpaper"
+                        ColorSource.UMBREON -> "Umbreon gold"
+                        ColorSource.CUSTOM -> "Custom colour"
+                    }
+                },
+                onSelect = { value -> viewModel.update { it.copy(colorSource = value) } },
+            )
+        }
+        if (settings.colorSource == ColorSource.CUSTOM) {
             item {
-                SwitchRow(
-                    title = "Material You colours",
-                    subtitle = "Take the palette from your wallpaper",
-                    checked = settings.dynamicColor,
-                    onCheckedChange = { value -> viewModel.update { it.copy(dynamicColor = value) } },
+                var picking by remember { mutableStateOf(false) }
+                NavigationRow(
+                    title = "Pick colour",
+                    subtitle = String.format("#%06X", settings.customColor and 0xFFFFFF),
+                    onClick = { picking = true },
                 )
+                if (picking) {
+                    ColorPickerDialog(
+                        initial = settings.customColor,
+                        onPick = { color -> viewModel.update { it.copy(customColor = color) } },
+                        onDismiss = { picking = false },
+                    )
+                }
             }
         }
 

@@ -10,7 +10,9 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import io.github.sagnikdas53.umbreon.data.ColorSource
 import io.github.sagnikdas53.umbreon.data.ThemeMode
+import androidx.compose.runtime.remember
 import io.github.sagnikdas53.umbreon.data.UmbreonSettings
 
 // Fallback palette for devices without Material You: Umbreon's night-black and ring-gold.
@@ -64,10 +66,12 @@ fun UmbreonTheme(
     }
     val context = LocalContext.current
 
-    var scheme = if (settings.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-    } else {
-        if (dark) UmbreonDark else UmbreonLight
+    var scheme = when {
+        settings.colorSource == ColorSource.WALLPAPER && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+            if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        settings.colorSource == ColorSource.CUSTOM ->
+            remember(settings.customColor, dark) { seedColorScheme(settings.customColor, dark) }
+        else -> if (dark) UmbreonDark else UmbreonLight
     }
 
     // True black for OLED panels: the drawer becomes indistinguishable from a powered-off pixel.
