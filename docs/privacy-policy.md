@@ -30,6 +30,8 @@ Each of these is off until you turn it on, and Android asks you first.
   apps. Umbreon never sees your biometric data; Android only tells it whether you passed.
 - **Widgets and Private Space (`BIND_APPWIDGET`, `ACCESS_HIDDEN_PROFILES`).** Needed to host
   widgets and to list Private Space apps while you have it unlocked.
+- **Uninstall requests (`REQUEST_DELETE_PACKAGES`).** Lets "Uninstall" in an app's menu open
+  Android's own uninstall confirmation. Umbreon cannot remove anything without you confirming there.
 
 ## Backups
 

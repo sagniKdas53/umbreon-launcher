@@ -54,9 +54,9 @@ Do this before or during the first upload in step 4; it cannot be changed later.
   before Umbreon opens Accessibility settings, that the person must accept.
 - **Contacts (`READ_CONTACTS`).** Not a restricted permission; covered by the privacy policy and
   the Data safety answers above. It is only asked for when contact search is turned on.
-- **`CALL_PHONE`, notification listener, `ACCESS_HIDDEN_PROFILES`.** No declaration form today;
+- **`CALL_PHONE`, `REQUEST_DELETE_PACKAGES`, notification listener, `ACCESS_HIDDEN_PROFILES`.** No declaration form today;
   if Play Console shows one after the upload, fill it in with the feature it is for (one-tap call,
-  badges, Private Space).
+  uninstall from the app menu, badges, Private Space).
 
 ## 4. First upload, by hand
 

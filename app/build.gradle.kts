@@ -46,8 +46,8 @@ android {
         applicationId = "io.github.sagnikdas53.umbreon"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.2.0"
 
         // No instrumentation runner, no test orchestrator: nothing ships that is not used.
         vectorDrawables.useSupportLibrary = false
@@ -153,6 +153,7 @@ val allowedPermissions = setOf(
     "android.permission.CALL_PHONE", // optional one-tap call from a contact in search, asked on first use
     "android.permission.USE_BIOMETRIC", // optional lock on hidden apps (system prompt only)
     "android.permission.ACCESS_HIDDEN_PROFILES", // Android 15 Private Space, shown only while unlocked
+    "android.permission.REQUEST_DELETE_PACKAGES", // "Uninstall" opens the system's own confirmation
 )
 
 abstract class VerifyNoNetworkPermissionTask : DefaultTask() {

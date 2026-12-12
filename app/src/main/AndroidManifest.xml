@@ -37,6 +37,11 @@
          permission, no dialog). Its apps are listed only while the person has it unlocked. -->
     <uses-permission android:name="android.permission.ACCESS_HIDDEN_PROFILES" />
 
+    <!-- Lets "Uninstall" in an app's menu hand off to the system's own uninstall confirmation.
+         Without it, Android 9+ drops the request silently. Normal permission, no dialog; Umbreon
+         cannot remove anything itself, the person still confirms in the system prompt. -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <!-- CALL_PHONE would otherwise imply a phone radio; tablets without one still install. -->
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
