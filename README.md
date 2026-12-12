@@ -69,6 +69,9 @@ notifications and recents gestures), and both do nothing unless you turn them on
   none. Pinned widgets go into the home-screen widget stack.
 - **The home screen is a fixed layout**, not a draggable grid: clock, a vertical stack of widgets,
   and a dock. This is deliberate — it is what keeps the launcher small and predictable.
+- **App animations apply when opening apps.** On Android 14 and newer, going back home from
+  another app is a cross-task transition that the system animates itself, so the Fade and None
+  choices may not change it there.
 - **Work-profile pins and hidden apps do not survive a move to another device.** An app is
   identified by its component plus the serial number of the profile it lives in, and that serial is
   assigned by the device that created the profile. Personal-profile entries come through a backup
