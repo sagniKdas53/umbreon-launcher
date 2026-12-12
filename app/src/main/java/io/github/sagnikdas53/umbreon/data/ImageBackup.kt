@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.BitmapFactory
 import android.net.Uri
 import org.json.JSONObject
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
@@ -38,13 +39,16 @@ object Wallpapers {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return false
+        WallpaperManager.getInstance(context).setStream(
+            ByteArrayInputStream(bytes), null, true,
+            WallpaperManager.FLAG_SYSTEM or WallpaperManager.FLAG_LOCK,
+        )
+        // Only once the system took it does it replace the saved copy, written beside it and
+        // renamed so a failure part-way never leaves a broken or wrong picture behind.
         val dir = File(context.filesDir, DIR).apply { mkdirs() }
-        val file = File(dir, NAME)
-        file.writeBytes(bytes)
-        file.inputStream().use {
-            WallpaperManager.getInstance(context)
-                .setStream(it, null, true, WallpaperManager.FLAG_SYSTEM or WallpaperManager.FLAG_LOCK)
-        }
+        val staged = File(dir, "$NAME.tmp")
+        staged.writeBytes(bytes)
+        if (!staged.renameTo(File(dir, NAME))) staged.delete()
         true
     }.getOrDefault(false)
 }
