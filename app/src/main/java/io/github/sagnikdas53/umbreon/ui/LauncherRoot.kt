@@ -151,6 +151,7 @@ fun LauncherRoot(
             }
         }
     }
+    var showAccessibilityDisclosure by remember { mutableStateOf(false) }
     var appMenu by remember { mutableStateOf<Pair<AppEntry, AndroidRect?>?>(null) }
     var widgetMenu by remember { mutableStateOf<WidgetEntry?>(null) }
     var resizingWidget by remember { mutableStateOf<Int?>(null) }
@@ -357,12 +358,8 @@ fun LauncherRoot(
                 if (!UmbreonAccessibilityService.isSupported(action)) {
                     Toast.makeText(context, "Needs Android 9 or newer", Toast.LENGTH_SHORT).show()
                 } else if (!UmbreonAccessibilityService.perform(action)) {
-                    Toast.makeText(
-                        context,
-                        "Turn on \"Umbreon gestures\" in Accessibility settings first",
-                        Toast.LENGTH_LONG,
-                    ).show()
-                    UmbreonAccessibilityService.openSettings(context)
+                    // Play requires the disclosure, and the person's consent, before opening settings.
+                    showAccessibilityDisclosure = true
                 }
             }
         }
@@ -749,6 +746,15 @@ fun LauncherRoot(
         )
     }
 
+    if (showAccessibilityDisclosure) {
+        AccessibilityDisclosureDialog(
+            onAgree = {
+                showAccessibilityDisclosure = false
+                UmbreonAccessibilityService.openSettings(context)
+            },
+            onDismiss = { showAccessibilityDisclosure = false },
+        )
+    }
     if (showHomeMenu) {
         HomeMenuSheet(
             layoutLocked = settings.lockLayout,

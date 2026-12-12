@@ -64,6 +64,13 @@ internal fun GestureSettingsPage(
     }
     val serviceOn = remember(serviceCheck) { UmbreonAccessibilityService.isEnabled(context) }
     val needsService = settings.gestures.values.any { it.action.needsAccessibility }
+    var showDisclosure by remember { mutableStateOf(false) }
+    if (showDisclosure) {
+        AccessibilityDisclosureDialog(
+            onAgree = { showDisclosure = false; UmbreonAccessibilityService.openSettings(context) },
+            onDismiss = { showDisclosure = false },
+        )
+    }
 
     LazyColumn(Modifier.fillMaxSize().navigationBarsPadding()) {
         item {
@@ -76,7 +83,10 @@ internal fun GestureSettingsPage(
                 } else {
                     "Only needed for lock, notifications, quick settings and recents."
                 },
-                onClick = { UmbreonAccessibilityService.openSettings(context) },
+                // Turning it on goes through the disclosure; turning it off does not need it.
+                onClick = {
+                    if (serviceOn) UmbreonAccessibilityService.openSettings(context) else showDisclosure = true
+                },
             )
         }
         item { SectionHeader("Gestures") }
