@@ -14,7 +14,9 @@ import android.os.UserHandle
 import android.os.UserManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -70,9 +72,16 @@ class AppRepository(
     /** Bumped for changes that affect every app at once, currently only a locale change. */
     private val epoch = AtomicInteger(0)
 
+    private val _uninstalled = MutableSharedFlow<Pair<String, Long>>(extraBufferCapacity = 16)
+
+    /** Package name and profile serial of each app the system reports as uninstalled (not updated). */
+    val uninstalled: SharedFlow<Pair<String, Long>> = _uninstalled
+
     private val callback = object : LauncherApps.Callback() {
-        override fun onPackageRemoved(packageName: String, user: UserHandle) =
+        override fun onPackageRemoved(packageName: String, user: UserHandle) {
+            _uninstalled.tryEmit(packageName to serialFor(user))
             invalidate(user, arrayOf(packageName))
+        }
 
         override fun onPackageAdded(packageName: String, user: UserHandle) =
             invalidate(user, arrayOf(packageName))

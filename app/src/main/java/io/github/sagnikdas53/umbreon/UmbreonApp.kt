@@ -38,6 +38,7 @@ class UmbreonApp : Application() {
         super.onCreate()
         apps.start()
         backup.start(scope)
+        scope.launch(Dispatchers.Main) { apps.uninstalled.collect { (pkg, serial) -> settings.forgetUninstalled(pkg, serial) } }
         // Keep the notification listener in step with the badges setting however it changes:
         // the switch in settings, an import, or a restore from the backup folder.
         scope.launch(Dispatchers.Main) {

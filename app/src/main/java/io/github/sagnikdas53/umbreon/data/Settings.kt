@@ -405,6 +405,15 @@ class SettingsRepository(context: Context) {
         settings.copy(homeApps = settings.homeApps.filterNot { it.key == key.serialize() })
     }
 
+    /** Frees the home cells of an uninstalled app, so its empty spot and page do not linger. */
+    fun forgetUninstalled(packageName: String, userSerial: Long) = update { settings ->
+        settings.copy(
+            homeApps = settings.homeApps.filterNot { app ->
+                AppKey.deserialize(app.key)?.let { it.packageName == packageName && it.userSerial == userSerial } == true
+            },
+        )
+    }
+
     /**
      * Pins [key] to the dock at [index], or moves it there if it is already pinned. Returns false
      * when the dock is full.
