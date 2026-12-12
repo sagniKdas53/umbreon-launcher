@@ -55,6 +55,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import android.app.Activity
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import io.github.sagnikdas53.umbreon.data.HomeLayout
+import io.github.sagnikdas53.umbreon.data.WidgetEntry
 import android.graphics.Rect as AndroidRect
 
 /**
@@ -112,6 +118,13 @@ fun LauncherRoot(
     var addingToFolder by remember { mutableStateOf<AppEntry?>(null) }
     var customizing by remember { mutableStateOf<AppEntry?>(null) }
     var appMenu by remember { mutableStateOf<Pair<AppEntry, AndroidRect?>?>(null) }
+    var widgetMenu by remember { mutableStateOf<WidgetEntry?>(null) }
+    var resizingWidget by remember { mutableStateOf<Int?>(null) }
+    val homeEntries by viewModel.homeEntries.collectAsStateWithLifecycle()
+
+    val touchSlop = with(LocalDensity.current) { 12.dp.toPx() }
+    val drag = remember { HomeDragState(touchSlop) }
+    val haptics = LocalHapticFeedback.current
 
     // Menus and dialogs keep their own copy of an entry, so one showing a hidden app would
     // outlive the lock (say, screen off and on again) and still offer Unhide. Close it.
@@ -282,6 +295,80 @@ fun LauncherRoot(
         viewModel.clearQuery()
     }
 
+    /**
+     * A long press on an app: the start of a drag, or, if the finger lifts without moving, the
+     * app's menu. With the layout locked there is nothing to drag, so the menu opens at once.
+     */
+    fun appLongPress(entry: AppEntry, bounds: AndroidRect?, source: DragSource) {
+        if (settings.lockLayout || entry.isPrivate) {
+            appMenu = entry to bounds
+            return
+        }
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        drag.arm(DragPayload.App(entry, source)) { appMenu = entry to bounds }
+    }
+
+    fun widgetLongPress(widget: WidgetEntry) {
+        if (settings.lockLayout) return
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        resizingWidget = null
+        drag.arm(DragPayload.Widget(widget)) { widgetMenu = widget }
+    }
+
+    fun unpin(id: String) = viewModel.update { it.copy(favorites = it.favorites - id) }
+
+    fun drop(payload: DragPayload, at: Offset) {
+        val repo = viewModel.settingsRepository
+        fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+
+        if (drag.removeZone?.contains(at) == true) {
+            when (payload) {
+                is DragPayload.App -> when (payload.source) {
+                    DragSource.HOME -> repo.removeHomeApp(payload.entry.key)
+                    DragSource.DOCK -> unpin(payload.entry.key.serialize())
+                    DragSource.DRAWER -> Unit
+                }
+                is DragPayload.Widget -> controller.removeWidget(payload.widget.id)
+            }
+            return
+        }
+        val dockGeometry = drag.dock
+        val slot = if (settings.showDock && dockGeometry != null) dropSlot(at, dockGeometry) else null
+        if (slot != null) {
+            if (payload !is DragPayload.App) return
+            if (repo.pinToDock(payload.entry.key, slot)) {
+                if (payload.source == DragSource.HOME) repo.removeHomeApp(payload.entry.key)
+            } else {
+                toast("The dock is full")
+            }
+            return
+        }
+        val grid = drag.grid ?: return
+        val cells = dropCells(payload, at, grid) ?: return
+        val spot = resolveDrop(repo.current, payload, cells)
+        if (spot == null) {
+            toast(if (payload is DragPayload.Widget) "No room for that widget on this page" else "No room on this page")
+            return
+        }
+        when (payload) {
+            is DragPayload.App -> {
+                if (repo.placeHomeApp(payload.entry.key, spot.page, spot.x, spot.y) && payload.source == DragSource.DOCK) {
+                    unpin(payload.entry.key.serialize())
+                }
+            }
+            is DragPayload.Widget -> repo.placeWidget(payload.widget.id, spot)
+        }
+    }
+
+    drag.onStart = {
+        appMenu = null
+        widgetMenu = null
+        resizingWidget = null
+        // Dragging out of the drawer: let it slide away so home is there to drop on.
+        if (sheetState.targetValue == SheetValue.Expanded) closeDrawer()
+    }
+    drag.onDrop = ::drop
+
     // A cold start lands on a clean home screen too. That used to fall out of the activity being
     // stateNotNeeded, which saved no state at all; it now saves state so the settings file pickers
     // can receive their results, and without this the drawer would come back expanded.
@@ -294,8 +381,12 @@ fun LauncherRoot(
     suspend fun returnHome(): Boolean {
         val anythingOpen = showSettings || showHomeMenu || showWidgetManager || showWidgetPicker ||
             appMenu != null || openFolder != null || folderMenu != null || addingToFolder != null ||
+            widgetMenu != null || resizingWidget != null || drag.active ||
             sheetState.currentValue == SheetValue.Expanded || query.isNotEmpty()
         showSettings = false
+        widgetMenu = null
+        resizingWidget = null
+        drag.cancel()
         openFolder = null
         folderMenu = null
         addingToFolder = null
@@ -363,7 +454,7 @@ fun LauncherRoot(
     }
 
     CompositionLocalProvider(LocalBadges provides badges, LocalNewApps provides newApps) {
-    Box(Modifier.fillMaxSize().onSizeChanged { rootHeight = it.height }) {
+    Box(Modifier.fillMaxSize().onSizeChanged { rootHeight = it.height }.trackDrags(drag)) {
         BottomSheetScaffold(
             scaffoldState = scaffoldState,
             sheetPeekHeight = 0.dp,
@@ -384,7 +475,7 @@ fun LauncherRoot(
                     autoFocus = drawerOpen && (settings.openKeyboardInDrawer || keyboardRequested),
                     onQueryChange = { value -> viewModel.setQuery(value) },
                     onAppClick = { entry, bounds -> openApp(entry, bounds) },
-                    onAppLongClick = { entry, bounds -> appMenu = entry to bounds },
+                    onAppLongClick = { entry, bounds -> appLongPress(entry, bounds, DragSource.DRAWER) },
                     onOpenSettings = {
                         closeDrawer()
                         showSettings = true
@@ -426,6 +517,12 @@ fun LauncherRoot(
                 },
                 settings = settings,
                 dock = dock,
+                homeEntries = homeEntries,
+                drag = drag,
+                resizingWidget = resizingWidget,
+                onResizeDone = { resizingWidget = null },
+                onPlaceWidget = { id, cells -> viewModel.settingsRepository.placeWidget(id, cells) },
+                onWidgetLongPress = ::widgetLongPress,
                 onFolderClick = { folder -> openFolder = folder.folderId },
                 onFolderLongClick = { folder -> if (!settings.lockLayout) folderMenu = folder },
                 onSearchClick = {
@@ -438,12 +535,14 @@ fun LauncherRoot(
                 doubleTapEnabled = settings.gesture(GestureType.DOUBLE_TAP).action != GestureAction.NONE,
                 onHomeMenu = { showHomeMenu = true },
                 onAppClick = { entry, bounds -> openApp(entry, bounds) },
-                onAppLongClick = { entry, bounds -> appMenu = entry to bounds },
+                onAppLongClick = ::appLongPress,
                 onRemoveWidget = { id -> controller.removeWidget(id) },
                 onClockClick = { LauncherActions.openClock(context) },
                 onDateClick = { LauncherActions.openCalendar(context) },
             )
         }
+
+        DragGhost(drag, iconSpec, settings.iconSizeDp)
 
         if (showSettings) {
             SettingsScreen(
@@ -468,6 +567,16 @@ fun LauncherRoot(
 
     }
 
+    widgetMenu?.let { widget ->
+        WidgetMenuSheet(
+            widget = widget,
+            controller = controller,
+            onResize = { resizingWidget = widget.id },
+            onRemove = { controller.removeWidget(widget.id) },
+            onDismiss = { widgetMenu = null },
+        )
+    }
+
     appMenu?.let { (entry, bounds) ->
         AppActionsSheet(
             entry = entry,
@@ -476,6 +585,11 @@ fun LauncherRoot(
             iconSpec = iconSpec,
             onDismiss = { appMenu = null },
             onToggleFavorite = { viewModel.toggleFavorite(entry) },
+            onToggleHome = {
+                val repo = viewModel.settingsRepository
+                if (settings.homeApps.any { it.key == entry.key.serialize() }) repo.removeHomeApp(entry.key)
+                else repo.addHomeApp(entry.key)
+            },
             onSetHidden = { level -> viewModel.setHidden(entry, level) },
             onCustomize = { customizing = entry },
             onAddToFolder = { addingToFolder = entry },
@@ -548,7 +662,7 @@ fun LauncherRoot(
         HomeMenuSheet(
             layoutLocked = settings.lockLayout,
             onDismiss = { showHomeMenu = false },
-            onManageWidgets = { if (!settings.lockLayout) showWidgetManager = true },
+            onManageWidgets = { if (!settings.lockLayout) showWidgetPicker = true },
             onOpenSettings = { showSettings = true },
         )
     }
@@ -566,15 +680,19 @@ fun LauncherRoot(
             controller = controller,
             onAdd = { showWidgetPicker = true },
             onRemove = { id -> controller.removeWidget(id) },
-            onResize = { id, height -> viewModel.settingsRepository.resizeWidget(id, height) },
-            onMove = { id, delta -> viewModel.settingsRepository.moveWidget(id, delta) },
             onDismiss = { showWidgetManager = false },
         )
     }
 
     if (showWidgetPicker && !settings.lockLayout) {
+        val grid = drag.grid
+        val density = LocalDensity.current
         WidgetPickerSheet(
             controller = controller,
+            columns = settings.homeColumns,
+            rows = settings.homeRows,
+            cellWidthDp = grid?.let { with(density) { it.cellWidth.toDp().value } } ?: 0f,
+            cellHeightDp = grid?.let { with(density) { it.cellHeight.toDp().value } } ?: 0f,
             onPick = { provider -> controller.requestWidget(provider) },
             onDismiss = { showWidgetPicker = false },
         )

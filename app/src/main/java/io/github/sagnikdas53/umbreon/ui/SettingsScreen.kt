@@ -14,6 +14,7 @@ import io.github.sagnikdas53.umbreon.system.AppLock
 import android.Manifest
 import io.github.sagnikdas53.umbreon.data.FolderShape
 import io.github.sagnikdas53.umbreon.data.SearchBarPosition
+import io.github.sagnikdas53.umbreon.data.HomeLayout
 import io.github.sagnikdas53.umbreon.data.ColorSource
 import io.github.sagnikdas53.umbreon.data.AppTransition
 import io.github.sagnikdas53.umbreon.data.BadgeStyle
@@ -341,6 +342,31 @@ private fun SettingsList(
                 subtitle = "Stop pinning, folder changes and widget edits by accident",
                 checked = settings.lockLayout,
                 onCheckedChange = { value -> viewModel.update { it.copy(lockLayout = value) } },
+            )
+        }
+        item {
+            StepperRow(
+                title = "Home grid columns",
+                value = settings.homeColumns,
+                range = HomeLayout.MIN_COLUMNS..HomeLayout.MAX_COLUMNS,
+                onValueChange = { value -> viewModel.update { it.copy(homeColumns = value) } },
+                format = { "$it" },
+            )
+        }
+        item {
+            StepperRow(
+                title = "Home grid rows",
+                value = settings.homeRows,
+                range = HomeLayout.MIN_ROWS..HomeLayout.MAX_ROWS,
+                onValueChange = { value -> viewModel.update { it.copy(homeRows = value) } },
+                format = { "$it" },
+            )
+        }
+        item {
+            SwitchRow(
+                title = "App names on home",
+                checked = settings.showHomeLabels,
+                onCheckedChange = { value -> viewModel.update { it.copy(showHomeLabels = value) } },
             )
         }
         item {

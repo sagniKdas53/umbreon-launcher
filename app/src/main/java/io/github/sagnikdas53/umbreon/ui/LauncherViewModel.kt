@@ -155,6 +155,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             .flowOn(Dispatchers.Default)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** The installed apps that are on a home page, by serialized key. */
+    val homeEntries: StateFlow<Map<String, AppEntry>> =
+        combine(allApps, settings) { apps, settings ->
+            if (settings.homeApps.isEmpty()) return@combine emptyMap()
+            val wanted = settings.homeApps.mapTo(HashSet()) { it.key }
+            apps.filter { it.key.serialize() in wanted }.associateBy { it.key.serialize() }
+        }
+            .flowOn(Dispatchers.Default)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
     /** Apps installed in the last few days and not opened since, marked in the drawer. */
     val newApps: StateFlow<Set<String>> =
         combine(allApps, settings, umbreon.seen.opened) { apps, settings, opened ->
