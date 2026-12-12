@@ -19,6 +19,9 @@ import android.graphics.drawable.Drawable
 import android.os.Build
 import android.util.LruCache
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -77,6 +80,19 @@ class IconCache(context: Context, private val packs: IconPacks) {
     /** Rasterises an arbitrary drawable, used for widget previews and shortcut icons. */
     fun bitmapOf(drawable: Drawable, sizePx: Int): ImageBitmap =
         rasterize(drawable, sizePx.coerceAtLeast(1)).asImageBitmap()
+
+    /**
+     * Bumped when icon artwork changes without any app's key changing (for example, picture
+     * files restored from an images zip). Composables key on it so they redraw.
+     */
+    var revision by mutableIntStateOf(0)
+        private set
+
+    /** Drops every cached icon and tells displayed icons to render again. */
+    fun invalidateAll() {
+        cache.evictAll()
+        revision++
+    }
 
     fun onTrimMemory(level: Int) {
         when {
