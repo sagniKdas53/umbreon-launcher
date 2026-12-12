@@ -39,6 +39,7 @@ import io.github.sagnikdas53.umbreon.UmbreonApp
 import io.github.sagnikdas53.umbreon.data.AppEntry
 import io.github.sagnikdas53.umbreon.data.IconPackInfo
 import io.github.sagnikdas53.umbreon.data.IconPacks
+import io.github.sagnikdas53.umbreon.data.CustomIcons
 import io.github.sagnikdas53.umbreon.data.IconSpec
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -54,6 +55,8 @@ internal fun CustomizeAppDialog(
     onRename: (String?) -> Unit,
     onIcon: (String?) -> Unit,
     onDismiss: () -> Unit,
+    pickedPicture: String? = null,
+    onPickPicture: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val packs = (context.applicationContext as UmbreonApp).iconPacks
@@ -63,6 +66,9 @@ internal fun CustomizeAppDialog(
     val installed by produceState(initialValue = emptyList<IconPackInfo>()) {
         value = withContext(Dispatchers.IO) { packs.installed() }
     }
+
+    // A picture chosen with the photo picker arrives here once it has been stored.
+    LaunchedEffect(pickedPicture) { if (pickedPicture != null) icon = pickedPicture }
 
     val pack = choosingFrom
     if (pack != null) {
@@ -104,9 +110,19 @@ internal fun CustomizeAppDialog(
                 if (icon != null) {
                     TextButton(onClick = { icon = null }) { Text("Use the default icon") }
                 }
+                Text(
+                    text = "Choose a picture",
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            onPickPicture()
+                        }
+                        .padding(vertical = 10.dp),
+                )
                 if (installed.isEmpty()) {
                     Text(
-                        "Install an icon pack to choose icons from it.",
+                        "Install an icon pack to choose icons from it too.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -144,7 +160,8 @@ private fun IconPreview(entry: AppEntry, iconSpec: IconSpec, staged: String?) {
     }
     var bitmap by remember(staged) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(staged) {
-        bitmap = IconPacks.splitOverride(staged)?.let { (pack, name) -> app.icons.loadPackIcon(pack, name, sizePx) }
+        bitmap = if (CustomIcons.isCustom(staged)) app.icons.loadCustomIcon(staged, sizePx)
+        else IconPacks.splitOverride(staged)?.let { (pack, name) -> app.icons.loadPackIcon(pack, name, sizePx) }
     }
     Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
         bitmap?.let { Image(it, contentDescription = null, modifier = Modifier.size(48.dp)) }

@@ -1,4 +1,14 @@
-The first release of Umbreon, a private home screen for Android that holds no network permission at all.
+**New in 1.2.0:**
+- Home screen pages: long-press an app in the drawer and drop it on home, move apps and widgets around, and drag to the screen edge to make a new page. Grid columns, rows and app names are in Settings.
+- Widgets size themselves to fit and can be resized from their long-press menu. The widget picker groups widgets by app, with previews and sizes in cells.
+- Uninstall from the app menu works now (Umbreon asks Android to show its uninstall dialog).
+- The home search bar can sit at the top, and is easier to see on light wallpapers. Dock icons are centred.
+- App animations: fade (default), none or the system's. Scrolling and opening the drawer are smoother.
+- Colours: follow the wallpaper, Umbreon gold, or any colour you pick.
+- A gesture can open hidden apps, still behind your fingerprint or PIN when they're locked.
+- Use a picture from your phone as an app icon.
+
+Umbreon is a private home screen for Android that holds no network permission at all.
 
 **Install:** download `umbreon-*.apk` below, open it on the phone and allow installing from your browser or file manager when asked. Then press home and choose Umbreon. You can check the download against the `.sha256` file.
 

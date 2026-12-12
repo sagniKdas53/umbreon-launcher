@@ -5,6 +5,7 @@ import io.github.sagnikdas53.umbreon.system.AppLock
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,6 +24,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
@@ -40,6 +42,8 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.sagnikdas53.umbreon.data.AppEntry
 import io.github.sagnikdas53.umbreon.data.AppKey
+import io.github.sagnikdas53.umbreon.data.CustomIcons
+import io.github.sagnikdas53.umbreon.data.ImageBackup
 import io.github.sagnikdas53.umbreon.data.LiveShortcut
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
@@ -117,6 +121,35 @@ fun LauncherRoot(
     var folderMenu by remember { mutableStateOf<DockItem.Group?>(null) }
     var addingToFolder by remember { mutableStateOf<AppEntry?>(null) }
     var customizing by remember { mutableStateOf<AppEntry?>(null) }
+    // The photo picker lives here, not in the customise dialog: leaving for the picker can relock
+    // hidden apps, which closes that dialog, and the chosen picture must not be lost with it. The
+    // app it is for is kept as a saved key, so it also survives Android recreating the activity.
+    // Cancel clears it, so a picture still being read after Cancel is dropped. Each pick also
+    // gets a number, so a slow read of an earlier pick never overrides a later one.
+    var pickingPictureFor by rememberSaveable { mutableStateOf<String?>(null) }
+    var pickRequest by rememberSaveable { mutableIntStateOf(0) }
+    var pickedPicture by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val pickPicture = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        val key = pickingPictureFor ?: return@rememberLauncherForActivityResult
+        val request = pickRequest
+        if (uri == null) {
+            pickingPictureFor = null
+            return@rememberLauncherForActivityResult
+        }
+        scope.launch {
+            val saved = withContext(Dispatchers.IO) { CustomIcons.save(context, uri) }
+            // Cancelled, or another pick started, while the picture was read.
+            if (pickingPictureFor != key || pickRequest != request) return@launch
+            pickingPictureFor = null
+            when {
+                saved == null -> Toast.makeText(context, "Could not read that picture", Toast.LENGTH_SHORT).show()
+                // Still customising: show it in the dialog, saved with the name on Save.
+                customizing?.key?.serialize() == key -> pickedPicture = key to saved
+                // A relock closed the dialog meanwhile: the person chose this picture, so use it.
+                else -> viewModel.setIconOverride(key, saved)
+            }
+        }
+    }
     var appMenu by remember { mutableStateOf<Pair<AppEntry, AndroidRect?>?>(null) }
     var widgetMenu by remember { mutableStateOf<WidgetEntry?>(null) }
     var resizingWidget by remember { mutableStateOf<Int?>(null) }
@@ -207,6 +240,42 @@ fun LauncherRoot(
             // Parsing and applying are cheap and touch the settings flow, so they stay here.
             val ok = text != null && viewModel.settingsRepository.importJson(text)
             Toast.makeText(context, if (ok) "Settings restored" else "Could not read that file", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    // Icons made from pictures go in a zip of their own, apart from the JSON.
+    val exportImages = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val stream = checkNotNull(context.contentResolver.openOutputStream(uri))
+                    stream.use { ImageBackup.export(context, settings.iconOverrides.values, it) }
+                }.getOrNull()
+            }
+            val message = when {
+                result == null -> "Export failed"
+                result.icons == 0 -> "Exported, but no icons are made from pictures yet"
+                else -> "Exported ${result.icons} icon${if (result.icons == 1) "" else "s"}"
+            }
+            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+        }
+    }
+    val importImages = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openInputStream(uri)?.use { ImageBackup.import(context, it) }
+                }.getOrNull()
+            }
+            // Icons that were drawn before their pictures arrived are drawn again.
+            if (result != null) (context.applicationContext as UmbreonApp).icons.invalidateAll()
+            val message = when {
+                result == null -> "That is not an Umbreon images zip"
+                else -> "Restored ${result.icons} icon${if (result.icons == 1) "" else "s"}"
+            }
+            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
         }
     }
 
@@ -555,6 +624,8 @@ fun LauncherRoot(
                     importSettings.launch(arrayOf("application/json", "text/plain", "*/*"))
                 },
                 onChooseBackupFolder = { chooseBackupFolder.launch(null) },
+                onExportImages = { exportImages.launch("umbreon-images.zip") },
+                onImportImages = { importImages.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) },
                 startPage = settingsStartPage,
                 onClose = {
                     showSettings = false
@@ -654,7 +725,13 @@ fun LauncherRoot(
             iconSpec = iconSpec,
             onRename = { name -> viewModel.rename(entry, name) },
             onIcon = { icon -> viewModel.setIconOverride(entry, icon) },
-            onDismiss = { customizing = null },
+            onDismiss = { customizing = null; pickedPicture = null; pickingPictureFor = null },
+            pickedPicture = pickedPicture?.takeIf { it.first == entry.key.serialize() }?.second,
+            onPickPicture = {
+                pickingPictureFor = entry.key.serialize()
+                pickRequest++
+                pickPicture.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            },
         )
     }
 

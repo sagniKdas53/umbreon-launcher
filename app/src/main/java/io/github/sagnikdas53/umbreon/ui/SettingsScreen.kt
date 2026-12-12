@@ -86,6 +86,8 @@ fun SettingsScreen(
     onExportSettings: () -> Unit,
     onRestoreSettings: () -> Unit,
     onChooseBackupFolder: () -> Unit,
+    onExportImages: () -> Unit,
+    onImportImages: () -> Unit,
     onClose: () -> Unit,
     startPage: SettingsPage = SettingsPage.Root,
 ) {
@@ -138,6 +140,8 @@ fun SettingsScreen(
                     onExportSettings = onExportSettings,
                     onRestoreSettings = onRestoreSettings,
                     onChooseBackupFolder = onChooseBackupFolder,
+                    onExportImages = onExportImages,
+                    onImportImages = onImportImages,
                     onOpenHidden = {
                         if (!settings.lockHiddenApps || unlocked) page = SettingsPage.HiddenApps
                         else AppLock.authenticate(context, "Show hidden apps") { ok -> if (ok) page = SettingsPage.HiddenApps }
@@ -195,6 +199,8 @@ private fun SettingsList(
     onExportSettings: () -> Unit,
     onRestoreSettings: () -> Unit,
     onChooseBackupFolder: () -> Unit,
+    onExportImages: () -> Unit,
+    onImportImages: () -> Unit,
     onOpenHidden: () -> Unit,
     onOpenGestures: () -> Unit,
     onOpenAbout: () -> Unit,
@@ -780,6 +786,19 @@ private fun SettingsList(
             NavigationRow(
                 title = "Import settings from a file",
                 onClick = onRestoreSettings,
+            )
+        }
+        item {
+            NavigationRow(
+                title = "Export icons",
+                subtitle = "A zip of the icons you made from pictures",
+                onClick = onExportImages,
+            )
+        }
+        item {
+            NavigationRow(
+                title = "Import icons",
+                onClick = onImportImages,
             )
         }
         item {
