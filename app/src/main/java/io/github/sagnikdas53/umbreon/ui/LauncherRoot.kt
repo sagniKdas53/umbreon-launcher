@@ -381,8 +381,12 @@ fun LauncherRoot(
     suspend fun returnHome(): Boolean {
         val anythingOpen = showSettings || showHomeMenu || showWidgetManager || showWidgetPicker ||
             appMenu != null || openFolder != null || folderMenu != null || addingToFolder != null ||
+            widgetMenu != null || resizingWidget != null || drag.active ||
             sheetState.currentValue == SheetValue.Expanded || query.isNotEmpty()
         showSettings = false
+        widgetMenu = null
+        resizingWidget = null
+        drag.cancel()
         openFolder = null
         folderMenu = null
         addingToFolder = null
@@ -401,8 +405,6 @@ fun LauncherRoot(
     LaunchedEffect(showSettings) { if (!showSettings) settingsStartPage = SettingsPage.Root }
 
     LaunchedEffect(homeRequests) {
-        drag.cancel()
-        resizingWidget = null
         if (homeRequests > 0) returnHome()
     }
 
