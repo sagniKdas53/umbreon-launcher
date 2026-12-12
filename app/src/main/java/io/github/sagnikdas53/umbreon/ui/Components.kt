@@ -55,11 +55,12 @@ import android.graphics.Rect as AndroidRect
 @Composable
 fun AppIcon(entry: AppEntry, spec: IconSpec, modifier: Modifier = Modifier) {
     val cache = LocalIconCache.current
-    var bitmap by remember(entry.key, entry.version, spec, entry.iconOverride) {
+    val revision = cache.revision
+    var bitmap by remember(entry.key, entry.version, spec, entry.iconOverride, revision) {
         mutableStateOf(cache.peek(entry, spec))
     }
 
-    LaunchedEffect(entry.key, entry.version, spec, entry.iconOverride) {
+    LaunchedEffect(entry.key, entry.version, spec, entry.iconOverride, revision) {
         if (bitmap == null) bitmap = cache.load(entry, spec)
     }
 

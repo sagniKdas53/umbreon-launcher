@@ -266,7 +266,7 @@ fun LauncherRoot(
                 }.getOrNull()
             }
             // Icons that were drawn before their pictures arrived are drawn again.
-            if (result != null) (context.applicationContext as UmbreonApp).icons.onTrimMemory(android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE)
+            if (result != null) (context.applicationContext as UmbreonApp).icons.invalidateAll()
             val message = when {
                 result == null -> "That is not an Umbreon images zip"
                 else -> "Restored ${result.icons} icon${if (result.icons == 1) "" else "s"}"
