@@ -3,8 +3,10 @@ package io.github.sagnikdas53.umbreon.data
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
+import android.media.ExifInterface
 import android.net.Uri
 import java.io.File
 import java.util.UUID
@@ -43,13 +45,32 @@ object CustomIcons {
             BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
         } ?: return null
         val side = minOf(decoded.width, decoded.height)
-        val square = Bitmap.createBitmap(decoded, (decoded.width - side) / 2, (decoded.height - side) / 2, side, side)
+        // Photos often store their rotation in EXIF instead of in the pixels. The centre square of
+        // a turned picture is the turned centre square, so turning the crop is enough.
+        val orientation = resolver.openInputStream(uri)?.use {
+            runCatching { ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL) }.getOrNull()
+        } ?: ExifInterface.ORIENTATION_NORMAL
+        val square = Bitmap.createBitmap(
+            decoded, (decoded.width - side) / 2, (decoded.height - side) / 2, side, side, orientationMatrix(orientation), true,
+        )
         val scaled = Bitmap.createScaledBitmap(square, SIZE_PX, SIZE_PX, true)
         val dir = File(context.filesDir, DIR).apply { mkdirs() }
         val name = UUID.randomUUID().toString() + ".png"
         File(dir, name).outputStream().use { scaled.compress(Bitmap.CompressFormat.PNG, 100, it) }
         PREFIX + name
     }.getOrNull()
+
+    private fun orientationMatrix(orientation: Int) = Matrix().apply {
+        when (orientation) {
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> postScale(-1f, 1f)
+            ExifInterface.ORIENTATION_ROTATE_180 -> postRotate(180f)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> postScale(1f, -1f)
+            ExifInterface.ORIENTATION_TRANSPOSE -> { postRotate(90f); postScale(-1f, 1f) }
+            ExifInterface.ORIENTATION_ROTATE_90 -> postRotate(90f)
+            ExifInterface.ORIENTATION_TRANSVERSE -> { postRotate(270f); postScale(-1f, 1f) }
+            ExifInterface.ORIENTATION_ROTATE_270 -> postRotate(270f)
+        }
+    }
 
     fun drawable(context: Context, override: String): Drawable? {
         val file = file(context, override)?.takeIf { it.isFile } ?: return null
