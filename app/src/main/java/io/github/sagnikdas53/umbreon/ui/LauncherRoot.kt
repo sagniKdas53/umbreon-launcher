@@ -102,6 +102,8 @@ fun LauncherRoot(
     val scaffoldState = rememberBottomSheetScaffoldState(bottomSheetState = sheetState)
 
     var showSettings by remember { mutableStateOf(startInSettings) }
+    // Settings opens on its main list, unless the hidden-apps gesture asked for that list instead.
+    var settingsStartPage by remember { mutableStateOf(SettingsPage.Root) }
     var showHomeMenu by remember { mutableStateOf(false) }
     var showWidgetManager by remember { mutableStateOf(false) }
     var showWidgetPicker by remember { mutableStateOf(false) }
@@ -228,6 +230,17 @@ fun LauncherRoot(
                 openDrawer()
             }
             GestureAction.UMBREON_SETTINGS -> showSettings = true
+            GestureAction.HIDDEN_APPS -> {
+                val open = {
+                    settingsStartPage = SettingsPage.HiddenApps
+                    showSettings = true
+                }
+                if (settings.lockHiddenApps && !AppLock.unlocked.value) {
+                    AppLock.authenticate(context, "Show hidden apps") { ok -> if (ok) open() }
+                } else {
+                    open()
+                }
+            }
             GestureAction.LAUNCH_APP -> {
                 val key = binding.app?.let(AppKey::deserialize)
                 val entry = key?.let { wanted -> viewModel.allApps.value.firstOrNull { it.key == wanted } }
@@ -298,6 +311,8 @@ fun LauncherRoot(
     }
 
     // Pressing home closes whatever is open and returns to a clean home screen.
+    LaunchedEffect(showSettings) { if (!showSettings) settingsStartPage = SettingsPage.Root }
+
     LaunchedEffect(homeRequests) {
         if (homeRequests > 0) returnHome()
     }
@@ -441,8 +456,10 @@ fun LauncherRoot(
                     importSettings.launch(arrayOf("application/json", "text/plain", "*/*"))
                 },
                 onChooseBackupFolder = { chooseBackupFolder.launch(null) },
+                startPage = settingsStartPage,
                 onClose = {
                     showSettings = false
+                    settingsStartPage = SettingsPage.Root
                     AppLock.relock()
                 },
             )
