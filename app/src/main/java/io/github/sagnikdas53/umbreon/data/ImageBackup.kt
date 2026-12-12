@@ -96,7 +96,7 @@ object ImageBackup {
     /**
      * Restores what [input] holds. Entry names are only ever matched against the fixed layout
      * above, never used as paths, so a crafted zip cannot write outside Umbreon's own folders.
-     * Returns null if this is not an Umbreon images zip.
+     * Returns null, having restored nothing, if this is not an Umbreon images zip.
      */
     fun import(context: Context, input: InputStream): Result? {
         var isOurs = false
@@ -108,12 +108,17 @@ object ImageBackup {
                 val entry = zip.nextEntry ?: break
                 if (++entries > MAX_ENTRIES) break
                 val name = entry.name
+                if (entry.isDirectory) continue
+                // The manifest is written first; until it has been read and matches, nothing in
+                // the zip is restored, so a stranger zip changes nothing on the device.
+                if (!isOurs) {
+                    if (name != "manifest.json") return null
+                    val json = runCatching { JSONObject(String(zip.readCapped(64 * 1024))) }.getOrNull()
+                    if (json?.optString("format") != FORMAT) return null
+                    isOurs = true
+                    continue
+                }
                 when {
-                    entry.isDirectory -> Unit
-                    name == "manifest.json" -> {
-                        val json = runCatching { JSONObject(String(zip.readCapped(64 * 1024))) }.getOrNull()
-                        isOurs = json?.optString("format") == FORMAT
-                    }
                     name.startsWith(ICONS) -> {
                         val bytes = zip.readCapped(CustomIcons.MAX_ICON_BYTES.toLong())
                         if (CustomIcons.restore(context, name.removePrefix(ICONS), bytes)) icons++
