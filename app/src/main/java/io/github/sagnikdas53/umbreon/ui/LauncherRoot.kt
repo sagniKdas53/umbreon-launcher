@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -541,6 +542,9 @@ fun LauncherRoot(
             sheetShadowElevation = 0.dp,
             sheetTonalElevation = 0.dp,
             sheetDragHandle = { BottomSheetDefaults.DragHandle() },
+            // Material caps sheets at 640dp, which left the drawer a narrow panel in the middle of
+            // tablets and landscape screens. The grid inside keeps its own centred width.
+            sheetMaxWidth = Dp.Unspecified,
             containerColor = Color.Transparent,
             contentColor = Color.White,
             sheetContent = {
